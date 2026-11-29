@@ -123,6 +123,7 @@ export default function CollectionsMenu() {
             <option value="skincare">Skincare</option>
             <option value="wellness">Wellness</option>
             <option value="bodycare">Bodycare</option>
+            <option value="fragrance">Fragrance</option>
           </select>
         </div>
       </Div>

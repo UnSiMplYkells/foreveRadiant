@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Outlet, useNavigate } from "react-router-dom";
 import { useUser } from "../Features/Authentication/useUser";
+import { isRecentIntentionalLogout } from "../Services/apiAuth";
 import Loader from "./Loader";
 import toast from "react-hot-toast";
 
@@ -10,6 +11,11 @@ export default function ProtectedRoute() {
 
   useEffect(() => {
     if (!isAuthenticated && !isLoading) {
+      if (isRecentIntentionalLogout()) {
+        navigate("/login", { replace: true });
+        return;
+      }
+
       toast.error("You have to be logged in", {
         duration: 2000,
         id: "protected-route-auth-error",

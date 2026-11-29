@@ -8,6 +8,7 @@ import AppLayout from "./ui/AppLayout";
 import ProtectedRoute from "./ui/ProtectedRoute";
 import AdminRoute from "./ui/AdminRoute";
 import Loader from "./ui/Loader";
+import ErrorBoundary from "./ui/ErrorBoundary";
 import { DarkModeProvider } from "./Context/DarkModeContext";
 
 // Lazy load pages
@@ -46,24 +47,33 @@ const DynamicTitle = () => {
 
   useEffect(() => {
     const titles = {
-      "/collection": "Forever Radiance - Collection",
-      "/about": "Forever Radiance - About Us",
-      "/cart": "Forever Radiance - Your Cart",
-      "/place-order": "Forever Radiance - Place Orders",
-      "/account": "Forever Radiance - Your Account",
-      "/order": "Forever Radiance - Orders",
-      "/admin": "Forever Radiance - Admin Overview",
-      "/admin/products": "Forever Radiance - Products Management",
-      "/admin/orders": "Forever Radiance - Orders & Fulfillment",
-      "/admin/analytics": "Forever Radiance - Visual Analytics",
-      "/admin/promos": "Forever Radiance - Promo Codes",
-      "/admin/profile": "Forever Radiance - Admin Profile",
-      "/login": "Forever Radiance - Login",
-      "/signup": "Forever Radiance - Sign Up",
-      "/privacyPolicy": "Forever Radiance - Privacy Policy",
+      "/": "Forever Radiant - Home",
+      "/home": "Forever Radiant - Home",
+      "/collection": "Forever Radiant - Collection",
+      "/about": "Forever Radiant - About Us",
+      "/cart": "Forever Radiant - Your Cart",
+      "/place-order": "Forever Radiant - Place Orders",
+      "/account": "Forever Radiant - Your Account",
+      "/order": "Forever Radiant - Orders",
+      "/admin": "Forever Radiant - Admin Overview",
+      "/admin/products": "Forever Radiant - Products Management",
+      "/admin/orders": "Forever Radiant - Orders & Fulfillment",
+      "/admin/analytics": "Forever Radiant - Visual Analytics",
+      "/admin/promos": "Forever Radiant - Promo Codes",
+      "/admin/profile": "Forever Radiant - Admin Profile",
+      "/login": "Forever Radiant - Login",
+      "/signup": "Forever Radiant - Sign Up",
+      "/privacyPolicy": "Forever Radiant - Privacy Policy",
+      "/privacy-policy": "Forever Radiant - Privacy Policy",
+      "/privacypolicy": "Forever Radiant - Privacy Policy",
     };
 
-    document.title = titles[location.pathname] || "Forever Radiance";
+    if (location.pathname.startsWith("/productDetails")) {
+      document.title = "Forever Radiant - Product Details";
+      return;
+    }
+
+    document.title = titles[location.pathname] || "Forever Radiant";
   }, [location.pathname]);
 
   return null;
@@ -73,7 +83,7 @@ export default function App() {
   return (
     <DarkModeProvider>
       <QueryClientProvider client={queryClient}>
-        <ReactQueryDevtools initialIsOpen={false} />
+        {import.meta.env.DEV && <ReactQueryDevtools initialIsOpen={false} />}
         <GlobalStyles />
         <Toaster
           position="top-center"
@@ -90,43 +100,46 @@ export default function App() {
             },
           }}
         />
-        <BrowserRouter>
-          <DynamicTitle />
-          <Suspense fallback={<div><Loader /></div>}>
-            <Routes>
-              <Route element={<AppLayout />}>
-                <Route index element={<Navigate replace to="home" />} />
-                <Route path="home" element={<Home />} />
-                <Route path="collection" element={<Collections />} />
-                <Route path="about" element={<AboutUs />} />
-                <Route element={<ProtectedRoute />}>
-                  <Route path="cart" element={<Cart />} />
-                  <Route path="place-order" element={<PlaceOrder />} />
-                  <Route path="order" element={<Orders />} />
-                  <Route path="orders" element={<Navigate replace to="/order" />} />
-                  <Route path="account" element={<Account />} />
-                </Route>
-                {/* Protected Admin Routes */}
-                <Route element={<AdminRoute />}>
-                  <Route path="admin" element={<AdminLayout />}>
-                    <Route index element={<AdminHome />} />
-                    <Route path="products" element={<AdminProducts />} />
-                    <Route path="orders" element={<AdminOrders />} />
-                    <Route path="analytics" element={<AdminAnalytics />} />
-                    <Route path="promos" element={<AdminPromos />} />
-                    <Route path="profile" element={<AdminProfile />} />
+        <ErrorBoundary>
+          <BrowserRouter>
+            <DynamicTitle />
+            <Suspense fallback={<div><Loader /></div>}>
+              <Routes>
+                <Route element={<AppLayout />}>
+                  <Route index element={<Navigate replace to="home" />} />
+                  <Route path="home" element={<Home />} />
+                  <Route path="collection" element={<Collections />} />
+                  <Route path="about" element={<AboutUs />} />
+                  <Route element={<ProtectedRoute />}>
+                    <Route path="cart" element={<Cart />} />
+                    <Route path="place-order" element={<PlaceOrder />} />
+                    <Route path="order" element={<Orders />} />
+                    <Route path="orders" element={<Navigate replace to="/order" />} />
+                    <Route path="account" element={<Account />} />
                   </Route>
+                  {/* Protected Admin Routes */}
+                  <Route element={<AdminRoute />}>
+                    <Route path="admin" element={<AdminLayout />}>
+                      <Route index element={<AdminHome />} />
+                      <Route path="products" element={<AdminProducts />} />
+                      <Route path="orders" element={<AdminOrders />} />
+                      <Route path="analytics" element={<AdminAnalytics />} />
+                      <Route path="promos" element={<AdminPromos />} />
+                      <Route path="profile" element={<AdminProfile />} />
+                    </Route>
+                  </Route>
+                  <Route path="/productDetails/:productId" element={<FullProductDetails />} />
+                  <Route path="*" element={<PageNotFound />} />
                 </Route>
-                <Route path="/productDetails/:productId" element={<FullProductDetails />} />
-              </Route>
-              <Route path="login" element={<Login />} />
-              <Route path="signup" element={<Login defaultTab="signup" />} />
-              <Route path="privacyPolicy" element={<PrivacyPolicy />} />
-              <Route path="privacy-policy" element={<PrivacyPolicy />} />
-              <Route path="*" element={<PageNotFound />} />
-            </Routes>
-          </Suspense>
-        </BrowserRouter>
+                <Route path="login" element={<Login />} />
+                <Route path="signup" element={<Login defaultTab="signup" />} />
+                <Route path="privacyPolicy" element={<PrivacyPolicy />} />
+                <Route path="privacy-policy" element={<PrivacyPolicy />} />
+                <Route path="privacypolicy" element={<PrivacyPolicy />} />
+              </Routes>
+            </Suspense>
+          </BrowserRouter>
+        </ErrorBoundary>
       </QueryClientProvider>
     </DarkModeProvider>
   );

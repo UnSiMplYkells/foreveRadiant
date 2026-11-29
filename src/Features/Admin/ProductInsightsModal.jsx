@@ -14,6 +14,7 @@ import {
 } from "react-icons/fa";
 import { useProductReviews } from "../../Hooks/useReviews";
 import { useUpdateProduct } from "../../Hooks/useUpdateProduct";
+import { isOrderPaid } from "../../utils/pricing";
 import {
   ResponsiveContainer,
   BarChart,
@@ -656,15 +657,17 @@ export default function ProductInsightsModal({
   const {
     reviews = [],
     totalReviews = 0,
-    averageRating = "5.0",
+    averageRating = null,
     ratingCounts = {},
   } = useProductReviews(activeProductId);
+
+  const paidOrders = useMemo(() => allOrders.filter(isOrderPaid), [allOrders]);
 
   // Compute matched order items for the currently selected product
   const matchedOrderItems = useMemo(() => {
     if (!product) return [];
     const items = [];
-    allOrders.forEach((order) => {
+    paidOrders.forEach((order) => {
       if (Array.isArray(order.order_items)) {
         order.order_items.forEach((item) => {
           if (Number(item.product_id) === Number(product.id)) {
@@ -678,7 +681,7 @@ export default function ProductInsightsModal({
       }
     });
     return items;
-  }, [product, allOrders]);
+  }, [product, paidOrders]);
 
   const totalUnitsSold = useMemo(() => {
     return matchedOrderItems.reduce(
@@ -752,7 +755,7 @@ export default function ProductInsightsModal({
   /* TASK 4: INVENTORY INTELLIGENCE - TOP SELLERS */
   const topSellersList = useMemo(() => {
     const salesMap = {};
-    allOrders.forEach((order) => {
+    paidOrders.forEach((order) => {
       if (Array.isArray(order.order_items)) {
         order.order_items.forEach((item) => {
           const pid = Number(item.product_id);
@@ -777,7 +780,7 @@ export default function ProductInsightsModal({
     });
 
     return list.sort((a, b) => b.unitsSold - a.unitsSold);
-  }, [allOrders, allProducts]);
+  }, [paidOrders, allProducts]);
 
   /* TASK 4: INVENTORY INTELLIGENCE - LOW STOCK ALERTS (< 10 units) */
   const lowStockProducts = useMemo(() => {
@@ -791,7 +794,16 @@ export default function ProductInsightsModal({
     const current = Number(p.available ?? 0);
     editProduct({
       productId: p.id,
-      productData: { available: current + amount },
+      productData: {
+        name: p.name,
+        price: p.price,
+        available: current + amount,
+        category: p.category,
+        description: p.description || "N/A",
+        discount: p.discount ?? 0,
+        image_url: Array.isArray(p.image_url) ? p.image_url : [p.image_url],
+        size: Array.isArray(p.size) ? p.size : [],
+      },
     });
   }
 
@@ -848,7 +860,12 @@ export default function ProductInsightsModal({
                 <FaEdit /> Edit SKU
               </button>
             )}
-            <button className="close-btn" onClick={onClose}>
+            <button
+              className="close-btn"
+              type="button"
+              aria-label="Close modal"
+              onClick={onClose}
+            >
               <FaTimes />
             </button>
           </HeaderActions>
@@ -1019,9 +1036,9 @@ export default function ProductInsightsModal({
                   <div className="label">
                     <FaStar /> Star Rating
                   </div>
-                  <div className="value">{averageRating} / 5.0</div>
+                  <div className="value">{averageRating ? `${averageRating} / 5.0` : "No ratings"}</div>
                   <div className="sub">
-                    Based on {totalReviews} real {totalReviews === 1 ? "review" : "reviews"}
+                    Based on {totalReviews} {totalReviews === 1 ? "review" : "reviews"}
                   </div>
                 </KpiCard>
 
@@ -1130,7 +1147,7 @@ export default function ProductInsightsModal({
                 <h4>
                   Customer Reviews & Feedback
                   <span className="badge">
-                    {reviews.length} {reviews.length === 1 ? "review" : "reviews"} from Postgres
+                    {reviews.length} {reviews.length === 1 ? "review" : "reviews"}
                   </span>
                 </h4>
 

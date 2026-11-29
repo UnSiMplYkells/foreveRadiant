@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Outlet, useNavigate } from "react-router-dom";
 import { useUser } from "../Features/Authentication/useUser";
+import { isRecentIntentionalLogout } from "../Services/apiAuth";
 import Loader from "./Loader";
 import toast from "react-hot-toast";
 
@@ -11,11 +12,13 @@ export default function AdminRoute() {
   useEffect(() => {
     if (!isLoading) {
       if (!isAuthenticated) {
-        toast.error("Please log in to access the Admin Dashboard", {
-          duration: 2500,
-          id: "admin-unauthenticated-error",
-        });
-        navigate("/login");
+        if (!isRecentIntentionalLogout()) {
+          toast.error("Please log in to access the Admin Dashboard", {
+            duration: 2500,
+            id: "admin-unauthenticated-error",
+          });
+        }
+        navigate("/login", { replace: true });
       } else if (!isAdmin) {
         toast.error("Access denied. Administrator privileges required.", {
           duration: 3000,

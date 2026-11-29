@@ -28,9 +28,9 @@ const InputWrapper = styled.div`
 const StyledInput = styled.input`
   width: 100%;
   padding: 1.2rem 1.4rem;
-  padding-right: ${(props) => (props.hasAction ? "4.2rem" : "1.4rem")};
+  padding-right: ${(props) => (props.$hasAction ? "4.2rem" : "1.4rem")};
   background-color: var(--color-grey-50);
-  border: 1.5px solid ${(props) => (props.hasError ? "#ef4444" : "var(--color-grey-300)")};
+  border: 1.5px solid ${(props) => (props.$hasError ? "#ef4444" : "var(--color-grey-300)")};
   border-radius: 8px;
   color: var(--color-grey-900);
   font-size: 1.4rem;
@@ -108,8 +108,8 @@ const CustomInput = forwardRef(function CustomInput(
           type={type}
           placeholder={placeholder}
           disabled={disabled}
-          hasError={Boolean(error)}
-          hasAction={Boolean(actionSlot)}
+          $hasError={Boolean(error)}
+          $hasAction={Boolean(actionSlot)}
           {...rest}
         />
         {actionSlot && <ActionSlot>{actionSlot}</ActionSlot>}

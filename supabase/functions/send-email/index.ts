@@ -1,9 +1,16 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.47.0";
 import { Resend } from "https://esm.sh/resend";
 
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") || "";
 const SENDGRID_API_KEY = Deno.env.get("SENDGRID_API_KEY") || "";
 const SENDER_EMAIL = Deno.env.get("SENDER_EMAIL") || "orders@foreverradiant.com";
+
+const serviceClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+  auth: { persistSession: false },
+});
 
 interface OrderItem {
   name: string;
@@ -24,6 +31,47 @@ interface EmailRequest {
   order_items?: OrderItem[];
 }
 
+function escapeHtml(input: unknown): string {
+  return String(input ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function timingSafeEqualStr(a: string, b: string): boolean {
+  if (!a || !b || a.length !== b.length) return false;
+  let mismatch = 0;
+  for (let i = 0; i < a.length; i++) {
+    mismatch |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return mismatch === 0;
+}
+
+async function resolveEmailSecret(): Promise<string> {
+  const envSecret = (Deno.env.get("INTERNAL_EMAIL_SECRET") || "").trim();
+  if (envSecret) return envSecret;
+
+  const { data } = await serviceClient.rpc("get_internal_secret", {
+    p_name: "INTERNAL_EMAIL_SECRET",
+  });
+  return data ? String(data).trim() : "";
+}
+
+async function isAuthorizedRequest(req: Request): Promise<boolean> {
+  const authHeader = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
+  if (SUPABASE_SERVICE_ROLE_KEY && authHeader && timingSafeEqualStr(authHeader, SUPABASE_SERVICE_ROLE_KEY)) {
+    return true;
+  }
+
+  const providedSecret = (req.headers.get("x-email-secret") || "").trim();
+  if (!providedSecret) return false;
+
+  const expectedSecret = await resolveEmailSecret();
+  return Boolean(expectedSecret && timingSafeEqualStr(providedSecret, expectedSecret));
+}
+
 function generateReceiptHtml({
   fullName,
   orderId,
@@ -33,22 +81,33 @@ function generateReceiptHtml({
   order_items = [],
 }: EmailRequest): string {
   const itemsRows = order_items
-    .map(
-      (item) => `
+    .map((item) => {
+      const safeName = escapeHtml(item.name);
+      const safeSize = item.size ? escapeHtml(item.size) : "";
+      const qty = Number(item.quantity) || 0;
+      const lineTotal = item.price ? `₦${(Number(item.price) * qty).toLocaleString()}` : "-";
+      return `
       <tr style="border-bottom: 1px solid #eeeeee;">
         <td style="padding: 12px 8px; font-family: sans-serif; font-size: 14px; color: #333333;">
-          <strong>${item.name}</strong>
-          ${item.size ? `<span style="color: #888888; font-size: 12px;"> (${item.size}ml)</span>` : ""}
+          <strong>${safeName}</strong>
+          ${safeSize ? `<span style="color: #888888; font-size: 12px;"> (${safeSize})</span>` : ""}
         </td>
         <td style="padding: 12px 8px; font-family: sans-serif; font-size: 14px; color: #555555; text-align: center;">
-          ${item.quantity}
+          ${qty}
         </td>
         <td style="padding: 12px 8px; font-family: sans-serif; font-size: 14px; color: #333333; text-align: right; font-weight: 600;">
-          ${item.price ? `₦${(item.price * item.quantity).toLocaleString()}` : "-"}
+          ${lineTotal}
         </td>
-      </tr>`
-    )
+      </tr>`;
+    })
     .join("");
+
+  const safeFullName = escapeHtml(fullName || "Valued Customer");
+  const safeMessage = escapeHtml(
+    message || "Thank you for shopping with Forever Radiant! Your order has been paid and confirmed."
+  );
+  const safeOrderId = escapeHtml(orderId || "N/A");
+  const safeShipping = shippingAddress ? escapeHtml(shippingAddress) : "";
 
   return `
     <!DOCTYPE html>
@@ -61,20 +120,20 @@ function generateReceiptHtml({
         <div style="max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.06);">
           <div style="background-color: #4b1010; color: #ffffff; padding: 24px 30px; text-align: center;">
             <h1 style="margin: 0; font-size: 24px; letter-spacing: 1.5px; text-transform: uppercase;">Forever Radiant</h1>
-            <p style="margin: 6px 0 0; font-size: 13px; color: #f0f0f0;">Order Receipt & Confirmation</p>
+            <p style="margin: 6px 0 0; font-size: 13px; color: #f0f0f0;">Order Receipt &amp; Confirmation</p>
           </div>
 
           <div style="padding: 30px;">
-            <h2 style="font-size: 18px; color: #222222; margin-top: 0;">Hello ${fullName || "Valued Customer"},</h2>
+            <h2 style="font-size: 18px; color: #222222; margin-top: 0;">Hello ${safeFullName},</h2>
             <p style="font-size: 14px; color: #555555; line-height: 1.6;">
-              ${message || "Thank you for shopping with Forever Radiant! Your order has been paid and confirmed."}
+              ${safeMessage}
             </p>
 
             <div style="background: #fafafa; border-radius: 6px; padding: 15px 20px; margin: 20px 0;">
               <p style="margin: 4px 0; font-size: 13px; color: #666666;">
-                <strong>Order Reference:</strong> <span style="font-family: monospace; color: #111111;">${orderId || "N/A"}</span>
+                <strong>Order Reference:</strong> <span style="font-family: monospace; color: #111111;">${safeOrderId}</span>
               </p>
-              ${shippingAddress ? `<p style="margin: 4px 0; font-size: 13px; color: #666666;"><strong>Shipping Address:</strong> ${shippingAddress}</p>` : ""}
+              ${safeShipping ? `<p style="margin: 4px 0; font-size: 13px; color: #666666;"><strong>Shipping Address:</strong> ${safeShipping}</p>` : ""}
             </div>
 
             <h3 style="font-size: 15px; text-transform: uppercase; letter-spacing: 1px; color: #444444; border-bottom: 2px solid #f0f0f0; padding-bottom: 8px;">Order Details</h3>
@@ -112,10 +171,30 @@ function generateReceiptHtml({
 
 serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: { "Access-Control-Allow-Origin": "*" } });
+    return new Response("ok", {
+      headers: {
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Headers": "content-type, authorization, x-email-secret",
+      },
+    });
+  }
+
+  if (req.method !== "POST") {
+    return new Response(JSON.stringify({ error: "Method not allowed" }), {
+      status: 405,
+      headers: { "Content-Type": "application/json" },
+    });
   }
 
   try {
+    const authorized = await isAuthorizedRequest(req);
+    if (!authorized) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+        status: 401,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
     const payload: EmailRequest = await req.json();
 
     if (!payload.email) {
@@ -125,12 +204,13 @@ serve(async (req: Request) => {
       });
     }
 
-    const emailSubject = payload.subject || `Forever Radiant - Order Confirmation #${payload.orderId || ""}`;
+    const emailSubject = String(payload.subject || `Forever Radiant - Order Confirmation #${payload.orderId || ""}`)
+      .replace(/[\r\n]+/g, " ")
+      .slice(0, 200);
     const emailHtml = generateReceiptHtml(payload);
 
     let result: any = null;
 
-    // Send via Resend if API key is provided
     if (RESEND_API_KEY) {
       const resend = new Resend(RESEND_API_KEY);
       result = await resend.emails.send({
@@ -139,13 +219,11 @@ serve(async (req: Request) => {
         subject: emailSubject,
         html: emailHtml,
       });
-    } 
-    // Or send via SendGrid if SendGrid API key is provided
-    else if (SENDGRID_API_KEY) {
+    } else if (SENDGRID_API_KEY) {
       const sgResponse = await fetch("https://api.sendgrid.com/v3/mail/send", {
         method: "POST",
         headers: {
-          "Authorization": `Bearer ${SENDGRID_API_KEY}`,
+          Authorization: `Bearer ${SENDGRID_API_KEY}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
@@ -161,23 +239,20 @@ serve(async (req: Request) => {
         throw new Error(`SendGrid failed: ${errorText}`);
       }
       result = { success: true, provider: "sendgrid" };
-    } 
-    // Fallback in dev environment
-    else {
+    } else {
       console.log(`[DEV MODE] Simulated email sent to ${payload.email} for order ${payload.orderId}`);
       result = { simulated: true, to: payload.email, orderId: payload.orderId };
     }
 
-    return new Response(
-      JSON.stringify({ success: true, result }),
-      { headers: { "Content-Type": "application/json" }, status: 200 }
-    );
-
+    return new Response(JSON.stringify({ success: true, result }), {
+      headers: { "Content-Type": "application/json" },
+      status: 200,
+    });
   } catch (error: any) {
     console.error("send-email error:", error);
-    return new Response(
-      JSON.stringify({ error: error.message || "Email dispatch failed" }),
-      { headers: { "Content-Type": "application/json" }, status: 500 }
-    );
+    return new Response(JSON.stringify({ error: error?.message || "Email dispatch failed" }), {
+      headers: { "Content-Type": "application/json" },
+      status: 500,
+    });
   }
 });

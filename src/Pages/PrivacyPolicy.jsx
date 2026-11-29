@@ -39,17 +39,21 @@ const ContactInfo = styled.p`
   margin-left: 20px;
 `;
 
+const SITE_URL = "foreverradiant.com";
+const POLICY_EFFECTIVE_DATE = "28th November, 2026";
+const BUSINESS_ADDRESS = "12 Botanical Way, Victoria Island, Lagos, Nigeria";
+
 const PrivacyPolicy = () => {
   return (
     <PrivacyContainer>
       <Title>Forever Radiant Privacy Policy</Title>
 
-      <p><strong>Effective as of:</strong>  26th February, 2024</p>
+      <p><strong>Effective as of:</strong> {POLICY_EFFECTIVE_DATE}</p>
 
       <p>
-        Welcome to <strong>Forever radiant</strong> ("we," "our," or "us"). 
+        Welcome to <strong>Forever Radiant</strong> ("we," "our," or "us"). 
         Your privacy is important to us. This Privacy Policy explains how we collect, use, disclose, 
-        and protect your information when you visit our website <strong>[yourwebsite.com]</strong> and purchase our products.
+        and protect your information when you visit our website <strong>{SITE_URL}</strong> and purchase our products.
       </p>
 
       <Section>
@@ -132,12 +136,12 @@ const PrivacyPolicy = () => {
       </Section>
 
       <Section>
-        <SubTitle>9. Contact Us @</SubTitle>
+        <SubTitle>9. Contact Us</SubTitle>
         <ContactInfo>
           FOREVER RADIANT <br />
           foreveradiant@gmail.com <br />
           +234 913-409-3236 <br />
-          address: null
+          {BUSINESS_ADDRESS}
         </ContactInfo>
       </Section>
     </PrivacyContainer>

@@ -192,7 +192,7 @@ const ButtonRow = styled.div`
 export default function UpdateUserDetails() {
   const { user } = useUser();
   const { data: userDetailsItem } = useUserDetailed();
-  const { register, handleSubmit, reset } = useForm();
+  const { register, handleSubmit, reset, setValue } = useForm();
   const [isEditing, setIsEditing] = useState(false);
 
   const fullNameDisplay = user?.user_metadata?.fullName || user?.user_metadata?.full_name || "";
@@ -209,7 +209,8 @@ export default function UpdateUserDetails() {
 
   useEffect(() => {
     setFullNameInput(fullNameDisplay);
-  }, [fullNameDisplay]);
+    setValue("fullName", fullNameDisplay);
+  }, [fullNameDisplay, setValue]);
 
   function handleAvatarChange(e) {
     const file = e.target.files[0];
@@ -333,9 +334,10 @@ export default function UpdateUserDetails() {
                 type="text"
                 id="fullName"
                 disabled={isUpdating}
-                {...register("fullName", { value: fullNameDisplay })}
+                {...register("fullName", {
+                  onChange: (e) => setFullNameInput(e.target.value),
+                })}
                 value={fullNameInput}
-                onChange={(e) => setFullNameInput(e.target.value)}
                 placeholder="Enter full name"
               />
             ) : (

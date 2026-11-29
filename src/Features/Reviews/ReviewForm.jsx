@@ -77,7 +77,7 @@ const StarButton = styled.button`
   cursor: pointer;
   padding: 0;
   font-size: 2.4rem;
-  color: ${(props) => (props.active ? "#f59e0b" : "var(--color-grey-300)")};
+  color: ${(props) => (props.$active ? "#f59e0b" : "var(--color-grey-300)")};
   transition: transform 0.15s ease, color 0.15s ease;
 
   &:hover {
@@ -94,7 +94,7 @@ const RatingText = styled.span`
 
 const Input = styled.input`
   padding: 1.1rem 1.4rem;
-  border: 1px solid ${(props) => (props.hasError ? "#ef4444" : "var(--color-grey-300)")};
+  border: 1px solid ${(props) => (props.$hasError ? "#ef4444" : "var(--color-grey-300)")};
   border-radius: 8px;
   background-color: var(--color-grey-50);
   color: var(--color-grey-900);
@@ -111,7 +111,7 @@ const Input = styled.input`
 
 const Textarea = styled.textarea`
   padding: 1.1rem 1.4rem;
-  border: 1px solid ${(props) => (props.hasError ? "#ef4444" : "var(--color-grey-300)")};
+  border: 1px solid ${(props) => (props.$hasError ? "#ef4444" : "var(--color-grey-300)")};
   border-radius: 8px;
   background-color: var(--color-grey-50);
   color: var(--color-grey-900);
@@ -220,14 +220,12 @@ export default function ReviewForm({
   const { submitReview, isSubmitting } = useCreateReview(productId);
 
   const initialName = user?.user_metadata?.fullName || user?.email?.split("@")[0] || "";
-  const initialEmail = user?.email || "";
 
   const [rating, setRating] = useState(5);
   const [hoverRating, setHoverRating] = useState(0);
   const [title, setTitle] = useState("");
   const [review, setReview] = useState("");
   const [userName, setUserName] = useState(initialName);
-  const [userEmail, setUserEmail] = useState(initialEmail);
   const [errors, setErrors] = useState({});
 
   if (!isAuthenticated) {
@@ -301,14 +299,13 @@ export default function ReviewForm({
       title,
       review,
       userName: userName || "Verified Customer",
-      userEmail: userEmail || undefined,
     };
 
     // Client-side Zod validation
     const result = reviewSchema.safeParse(formData);
     if (!result.success) {
       const fieldErrors = {};
-      result.error.errors.forEach((err) => {
+      result.error.issues.forEach((err) => {
         if (err.path[0]) {
           fieldErrors[err.path[0]] = err.message;
         }
@@ -323,7 +320,6 @@ export default function ReviewForm({
         title: title.trim(),
         review: review.trim(),
         userName: userName.trim() || "Verified Customer",
-        userEmail: userEmail ? userEmail.trim() : null,
         userId: user?.id || null,
         isAdmin,
       },
@@ -356,7 +352,7 @@ export default function ReviewForm({
             <StarButton
               key={star}
               type="button"
-              active={star <= (hoverRating || rating)}
+              $active={star <= (hoverRating || rating)}
               onMouseEnter={() => setHoverRating(star)}
               onMouseLeave={() => setHoverRating(0)}
               onClick={() => setRating(star)}
@@ -379,7 +375,7 @@ export default function ReviewForm({
           placeholder="e.g., Amazing shine and soft texture!"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          hasError={Boolean(errors.title)}
+          $hasError={Boolean(errors.title)}
           maxLength={100}
         />
         {errors.title && <ErrorMsg>{errors.title}</ErrorMsg>}
@@ -394,41 +390,26 @@ export default function ReviewForm({
           placeholder="How did this formula feel on your skin/hair? What noticeable changes did you see over time?"
           value={review}
           onChange={(e) => setReview(e.target.value)}
-          hasError={Boolean(errors.review)}
+          $hasError={Boolean(errors.review)}
           maxLength={1000}
         />
         {errors.review && <ErrorMsg>{errors.review}</ErrorMsg>}
       </FormGroup>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1.4rem" }}>
-        <FormGroup>
-          <Label htmlFor="review-name">
-            Your Name <span className="required">*</span>
-          </Label>
-          <Input
-            id="review-name"
-            placeholder="e.g., Adaobi K."
-            value={userName}
-            onChange={(e) => setUserName(e.target.value)}
-            hasError={Boolean(errors.userName)}
-            maxLength={50}
-          />
-          {errors.userName && <ErrorMsg>{errors.userName}</ErrorMsg>}
-        </FormGroup>
-
-        <FormGroup>
-          <Label htmlFor="review-email">Your Email (Optional)</Label>
-          <Input
-            id="review-email"
-            type="email"
-            placeholder="e.g., adaobi@example.com"
-            value={userEmail}
-            onChange={(e) => setUserEmail(e.target.value)}
-            hasError={Boolean(errors.userEmail)}
-          />
-          {errors.userEmail && <ErrorMsg>{errors.userEmail}</ErrorMsg>}
-        </FormGroup>
-      </div>
+      <FormGroup>
+        <Label htmlFor="review-name">
+          Your Name <span className="required">*</span>
+        </Label>
+        <Input
+          id="review-name"
+          placeholder="e.g., Adaobi K."
+          value={userName}
+          onChange={(e) => setUserName(e.target.value)}
+          $hasError={Boolean(errors.userName)}
+          maxLength={50}
+        />
+        {errors.userName && <ErrorMsg>{errors.userName}</ErrorMsg>}
+      </FormGroup>
 
       <ButtonRow>
         {onCancel && (

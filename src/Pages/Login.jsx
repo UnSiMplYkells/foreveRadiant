@@ -149,16 +149,16 @@ const SegmentedTabs = styled.div`
 `;
 
 const TabButton = styled.button`
-  background: ${(props) => (props.active ? "var(--color-grey-0)" : "transparent")};
-  color: ${(props) => (props.active ? "var(--color-grey-900)" : "var(--color-grey-500)")};
+  background: ${(props) => (props.$active ? "var(--color-grey-0)" : "transparent")};
+  color: ${(props) => (props.$active ? "var(--color-grey-900)" : "var(--color-grey-500)")};
   border: none;
   border-radius: 7px;
   padding: 1rem;
   font-size: 1.4rem;
-  font-weight: ${(props) => (props.active ? "700" : "500")};
+  font-weight: ${(props) => (props.$active ? "700" : "500")};
   cursor: pointer;
   box-shadow: ${(props) =>
-    props.active ? "0 2px 8px rgba(0, 0, 0, 0.08)" : "none"};
+    props.$active ? "0 2px 8px rgba(0, 0, 0, 0.08)" : "none"};
   transition: all 0.2s ease;
 
   &:hover {
@@ -223,14 +223,14 @@ export default function Login({ defaultTab }) {
         <SegmentedTabs>
           <TabButton
             type="button"
-            active={activeTab === "login"}
+            $active={activeTab === "login"}
             onClick={() => setActiveTab("login")}
           >
             Sign In
           </TabButton>
           <TabButton
             type="button"
-            active={activeTab === "signup"}
+            $active={activeTab === "signup"}
             onClick={() => setActiveTab("signup")}
           >
             Create Account
@@ -250,9 +250,9 @@ export default function Login({ defaultTab }) {
           <div className="trust-item">
             <FaShieldAlt /> Protected Checkout
           </div>
-          <div className="trust-item">
+          {/* <div className="trust-item">
             <FaTruck /> Tracked Delivery
-          </div>
+          </div> */}
         </TrustFooter>
       </AuthCard>
     </PageWrapper>

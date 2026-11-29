@@ -38,7 +38,7 @@ const FormHeader = styled.div`
 const OptionsRow = styled.div`
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   margin-top: 1.4rem;
   margin-bottom: 2.2rem;
   font-size: 1.3rem;
@@ -251,7 +251,7 @@ export default function LoginForm() {
   function fillDemo(email, pass) {
     setValue("email", email, { shouldValidate: true });
     setValue("password", pass, { shouldValidate: true });
-    toast("Demo credentials filled — click Sign In!");
+    login({ email, password: pass });
   }
 
   return (
@@ -294,11 +294,6 @@ export default function LoginForm() {
         />
 
         <OptionsRow>
-          <label htmlFor="rememberMe">
-            <input type="checkbox" id="rememberMe" defaultChecked />
-            <span>Remember me</span>
-          </label>
-
           <button
             type="button"
             className="forgot-btn"

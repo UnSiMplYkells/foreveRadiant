@@ -1,3 +1,4 @@
+import { useState } from "react";
 import styled from "styled-components";
 import { Link } from "react-router-dom";
 import { FaShoppingBag, FaShieldAlt } from "react-icons/fa";
@@ -142,7 +143,8 @@ const SectionsStack = styled.div`
 `;
 
 export default function Account() {
-  const { user } = useUser();
+  const { user, isAdmin } = useUser();
+  const [avatarError, setAvatarError] = useState(false);
   const fullName =
     user?.user_metadata?.fullName ||
     user?.user_metadata?.full_name ||
@@ -151,9 +153,6 @@ export default function Account() {
     user?.user_metadata?.avatar?.avatar ||
     user?.user_metadata?.avatar_url ||
     "";
-  const isAdmin =
-    user?.user_metadata?.role === "admin" ||
-    user?.email === "admin@foreverradiance.com";
 
   const initial = (fullName.trim().charAt(0) || "U").toUpperCase();
 
@@ -163,14 +162,11 @@ export default function Account() {
       <ProfileHeroCard>
         <UserIntro>
           <div className="avatar-frame">
-            {avatarUrl ? (
+            {avatarUrl && !avatarError ? (
               <img
                 src={avatarUrl}
                 alt={fullName}
-                onError={(e) => {
-                  e.target.style.display = "none";
-                  e.target.parentElement.innerHTML = `<span class="initials">${initial}</span>`;
-                }}
+                onError={() => setAvatarError(true)}
               />
             ) : (
               <span className="initials">{initial}</span>

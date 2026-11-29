@@ -14,6 +14,7 @@ export function useUpdateOrderStatus() {
       toast.success(`Order status updated to ${variables.newStatus}`);
       queryClient.invalidateQueries({ queryKey: ["all-orders"] });
       queryClient.invalidateQueries({ queryKey: ["orders"] });
+      queryClient.invalidateQueries({ queryKey: ["products"] });
       queryClient.invalidateQueries({ queryKey: ["admin-kpis"] });
       queryClient.invalidateQueries({ queryKey: ["sales-trends"] });
     },
@@ -30,6 +31,7 @@ export function useUpdateOrderStatus() {
       toast.success("Payment verified! Order moved into Processing pipeline.");
       queryClient.invalidateQueries({ queryKey: ["all-orders"] });
       queryClient.invalidateQueries({ queryKey: ["orders"] });
+      queryClient.invalidateQueries({ queryKey: ["products"] });
       queryClient.invalidateQueries({ queryKey: ["admin-kpis"] });
       queryClient.invalidateQueries({ queryKey: ["sales-trends"] });
     },

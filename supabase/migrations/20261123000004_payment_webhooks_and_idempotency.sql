@@ -5,7 +5,7 @@
 CREATE TABLE IF NOT EXISTS public.payment_events (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   idempotency_key text UNIQUE NOT NULL,
-  provider text NOT NULL, -- 'stripe', 'paystack', 'flutterwave'
+  provider text NOT NULL, -- 'flutterwave'
   event_type text NOT NULL,
   order_id text,
   payload jsonb NOT NULL,
@@ -146,9 +146,15 @@ BEGIN
   IF p_items IS NOT NULL AND jsonb_array_length(p_items) > 0 THEN
     v_checkout_res := public.process_order_checkout(p_order_id, p_items);
   ELSE
-    -- If order_id exists, simply ensure order status is updated to 'paid'
+    -- If order_id exists without items payload, mark paid and move to processing without overwriting existing delivery stage
     IF p_order_id IS NOT NULL AND p_order_id <> '' THEN
-      UPDATE public.orders SET status = 'paid' WHERE order_id = p_order_id;
+      UPDATE public.orders
+      SET is_paid = true,
+          payment_status = 'paid',
+          paid_at = COALESCE(paid_at, now()),
+          payment_method = COALESCE(payment_method, p_provider),
+          status = CASE WHEN status IN ('not paid', 'pending') OR status IS NULL THEN 'processing' ELSE status END
+      WHERE order_id = p_order_id;
     END IF;
   END IF;
 

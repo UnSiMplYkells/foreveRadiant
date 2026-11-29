@@ -1,4 +1,4 @@
-import { NavLink } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 import styled from "styled-components";
 import { useDarkMode } from "../Context/DarkModeContext";
 
@@ -29,9 +29,11 @@ const StyledNavLink = styled(NavLink)`
 
 export default function Logo() {
   const { isDarkMode } = useDarkMode();
+  const location = useLocation();
+  const isOnAdmin = location.pathname.startsWith("/admin");
 
   return (
-    <StyledNavLink to="/home">
+    <StyledNavLink to={isOnAdmin ? "/admin" : "/home"}>
       <StyledImg
         src={isDarkMode ? "/Images/darklogo.png" : "https://dncqfwbhphbhudkwerlt.supabase.co/storage/v1/object/public/ui-images/logo1.png"}
         alt="Forever Radiant Logo"

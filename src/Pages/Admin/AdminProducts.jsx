@@ -10,6 +10,7 @@ import { getProduct } from "../../Services/apiProducts";
 import ProductFormModal from "../../Features/Admin/ProductFormModal";
 import ProductInsightsModal from "../../Features/Admin/ProductInsightsModal";
 import Loader from "../../ui/Loader";
+import ConfirmModal from "../../ui/ConfirmModal";
 
 const ProductsPageWrapper = styled.div`
   display: flex;
@@ -276,6 +277,7 @@ export default function AdminProducts() {
   const [productToEdit, setProductToEdit] = useState(null);
   const [selectedProductForInsights, setSelectedProductForInsights] = useState(null);
   const [isInsightsOpen, setIsInsightsOpen] = useState(false);
+  const [productPendingDelete, setProductPendingDelete] = useState(null);
 
   const {
     products,
@@ -307,9 +309,7 @@ export default function AdminProducts() {
   }
 
   function handleDelete(productId, productName) {
-    if (window.confirm(`Are you sure you want to permanently delete "${productName}"?`)) {
-      removeProduct(productId);
-    }
+    setProductPendingDelete({ id: productId, name: productName });
   }
 
   function handleStockQuickAdjust(product, delta) {
@@ -327,6 +327,7 @@ export default function AdminProducts() {
         description: product.description || "N/A",
         discount: product.discount ?? 0,
         image_url: Array.isArray(product.image_url) ? product.image_url : [product.image_url],
+        size: Array.isArray(product.size) ? product.size : [],
       },
     });
   }
@@ -576,6 +577,26 @@ export default function AdminProducts() {
         onSelectProduct={(p) => {
           setSelectedProductForInsights(p);
         }}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(productPendingDelete)}
+        onClose={() => setProductPendingDelete(null)}
+        onConfirm={() => {
+          if (!productPendingDelete) return;
+          removeProduct(productPendingDelete.id, {
+            onSettled: () => setProductPendingDelete(null),
+          });
+        }}
+        title="Delete Product"
+        message={
+          productPendingDelete
+            ? `Are you sure you want to permanently delete "${productPendingDelete.name}"? This cannot be undone.`
+            : ""
+        }
+        confirmText="Delete Product"
+        variant="danger"
+        isLoading={isDeleting}
       />
     </ProductsPageWrapper>
   );

@@ -21,6 +21,7 @@ import { useAdminPromoCodes } from "../../Hooks/usePromos";
 import ProductFormModal from "../../Features/Admin/ProductFormModal";
 import ProductInsightsModal from "../../Features/Admin/ProductInsightsModal";
 import Loader from "../../ui/Loader";
+import { isOrderPaid, shortOrderRef } from "../../utils/pricing";
 
 const HomeWrapper = styled.div`
   display: flex;
@@ -377,6 +378,7 @@ export default function AdminHome() {
   const navigate = useNavigate();
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isInsightsOpen, setIsInsightsOpen] = useState(false);
+  const [selectedInsightProduct, setSelectedInsightProduct] = useState(null);
 
   const { data: allProducts = [], isLoading: isProductsLoading } = useQuery({
     queryKey: ["all-products-inventory"],
@@ -401,17 +403,10 @@ export default function AdminHome() {
   const totalStockUnits = allProducts.reduce((acc, p) => acc + (p.available ?? 0), 0);
   const lowStockItems = allProducts.filter((p) => (p.available ?? 0) < 10);
 
-  function isOrderPaid(o) {
-    if (o.is_paid === true) return true;
-    if (String(o.payment_status || "").toLowerCase() === "paid") return true;
-    const s = String(o.status || "").toLowerCase();
-    return ["paid", "shipped", "delivered"].includes(s);
-  }
-
   const unpaidOrders = orders.filter((o) => !isOrderPaid(o));
   const pendingOrders = orders.filter((o) => String(o.status || "").toLowerCase() === "pending");
   const completedOrders = orders.filter((o) => String(o.status || "").toLowerCase() === "delivered");
-  const totalGrossRevenue = orders.reduce((sum, o) => sum + Number(o.total_price || 0), 0);
+  const totalGrossRevenue = orders.filter(isOrderPaid).reduce((sum, o) => sum + Number(o.total_price || 0), 0);
 
   const recentOrders = orders.slice(0, 5);
 
@@ -426,7 +421,10 @@ export default function AdminHome() {
         <ActionButtonsGroup>
           <SecondaryBtn
             type="button"
-            onClick={() => setIsInsightsOpen(true)}
+            onClick={() => {
+              setSelectedInsightProduct(allProducts[0] || null);
+              setIsInsightsOpen(true);
+            }}
             title="Open inventory intelligence with top sellers and stock warnings"
           >
             <FaCrown style={{ color: "#d97706" }} /> Inventory Intelligence
@@ -660,13 +658,17 @@ export default function AdminHome() {
                   return (
                     <tr key={o.id || o.order_id}>
                       <td>
-                        <code style={{ color: "#7c2d12", fontWeight: "600" }}>{o.order_id}</code>
+                        <code style={{ color: "#7c2d12", fontWeight: "600" }} title={o.order_id}>
+                          {shortOrderRef(o.order_id, o.created_at)}
+                        </code>
                       </td>
                       <td>
                         <strong>{o.full_name || "Valued Customer"}</strong>
                         <div style={{ fontSize: "0.78rem", color: "#6b7280" }}>{o.email}</div>
                       </td>
-                      <td>{o.order_items?.length || 0} items</td>
+                      <td>
+                        {o.order_items?.length || 0} {o.order_items?.length === 1 ? "item" : "items"}
+                      </td>
                       <td>
                         <strong>₦{Number(o.total_price || 0).toLocaleString()}</strong>
                       </td>
@@ -706,14 +708,17 @@ export default function AdminHome() {
 
       <ProductInsightsModal
         isOpen={isInsightsOpen}
-        onClose={() => setIsInsightsOpen(false)}
-        product={allProducts[0] || null}
+        onClose={() => {
+          setIsInsightsOpen(false);
+          setSelectedInsightProduct(null);
+        }}
+        product={selectedInsightProduct || allProducts[0] || null}
         allProducts={allProducts}
         allOrders={orders}
         onEditProduct={() => {
           navigate("/admin/products");
         }}
-        onSelectProduct={() => {}}
+        onSelectProduct={(p) => setSelectedInsightProduct(p)}
       />
     </HomeWrapper>
   );

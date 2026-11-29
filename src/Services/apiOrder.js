@@ -1,80 +1,25 @@
 import supabase from "./supabase";
 
-export async function createOrder(
-  userId,
-  totalPrice,
-  orderStatus,
+export async function createVerifiedOrder({
+  cartItemIds,
+  shippingAddress,
   zipCode,
-  shipTo,
-  orderId,
-  fullName,
-  userEmail,
-  contactInfo,
+  contact,
   promoCode = null,
-  discountAmount = 0
-) {
-  const baseRow = {
-    user_id: userId,
-    total_price: totalPrice,
-    status: orderStatus && orderStatus !== "not paid" ? orderStatus : "pending",
-    is_paid: false,
-    payment_status: "unpaid",
-    zip_code: zipCode,
-    shipping_address: shipTo,
-    order_id: orderId,
-    email: userEmail,
-    full_name: fullName,
-    contact: contactInfo,
-  };
-
-  const rowWithPromo = promoCode
-    ? { ...baseRow, promo_code: promoCode, discount_amount: Number(discountAmount) || 0 }
-    : baseRow;
-
-  let { data: orderDetails, error } = await supabase
-    .from("orders")
-    .insert([rowWithPromo])
-    .select()
-    .single();
-
-  // Fallback if promo columns are not yet present in remote orders table
-  if (
-    error &&
-    promoCode &&
-    (String(error.code) === "42703" ||
-      String(error.code) === "PGRST204" ||
-      String(error.message || "").toLowerCase().includes("promo_code"))
-  ) {
-    const retry = await supabase.from("orders").insert([baseRow]).select().single();
-    orderDetails = retry.data;
-    error = retry.error;
-  }
+}) {
+  const { data, error } = await supabase.rpc("create_verified_order", {
+    p_cart_item_ids: (cartItemIds || []).map(Number),
+    p_shipping_address: shippingAddress,
+    p_zip_code: zipCode || "",
+    p_contact: contact,
+    p_promo_code: promoCode || null,
+  });
 
   if (error) {
-    console.error("Error creating order:", error.message);
+    console.error("Error creating verified order:", error.message);
     throw new Error(error.message);
   }
 
-  return orderDetails;
-}
-
-export async function createOrderItems(userId, orderId, checkedCartItems) {
-  const items = checkedCartItems.map((item) => ({
-    user_id: userId,
-    order_id: orderId,
-    product_name: item.products.name,
-    product_quantity: item.quantity,
-    product_price: Number(item.size_price) || Number(item.products.price),
-    product_size_ml: item.size,
-    product_id: item.product_id,
-  }));
-
-  const { data, error } = await supabase.from("order_items").insert(items);
-
-  if (error) {
-    console.error("Error inserting order items:", error.message);
-    throw error;
-  }
   return data;
 }
 
@@ -151,78 +96,17 @@ export async function updateOrderStatus(orderId, newStatus) {
 }
 
 /**
- * Admin action: Verify and record payment for an order
- * Transitions an unpaid order to paid and sets status to 'processing'
+ * Admin action: Verify and record payment for an order via atomic RPC
+ * Transitions an unpaid order to paid, deducts item inventory once, and sets status to 'processing'
  */
 export async function confirmOrderPayment(orderId, paymentMethod = "manual_bank_transfer") {
-  let query = supabase
-    .from("orders")
-    .update({
-      is_paid: true,
-      payment_status: "paid",
-      paid_at: new Date().toISOString(),
-      payment_method: paymentMethod,
-      status: "processing",
-    });
-
-  if (typeof orderId === "number" || (!isNaN(orderId) && !String(orderId).includes("-"))) {
-    query = query.eq("id", Number(orderId));
-  } else {
-    query = query.eq("order_id", orderId);
-  }
-
-  const { data, error } = await query.select();
+  const { data, error } = await supabase.rpc("admin_confirm_order_payment", {
+    p_order_id: String(orderId),
+    p_payment_method: paymentMethod,
+  });
 
   if (error) {
     console.error("Error confirming payment:", error.message);
-    throw new Error(error.message);
-  }
-
-  return data?.[0] || data;
-}
-
-/**
- * Storefront payment confirmation fallback
- */
-export async function markOrderPaid(orderId, paymentMethod = "flutterwave") {
-  let query = supabase
-    .from("orders")
-    .update({
-      is_paid: true,
-      payment_status: "paid",
-      paid_at: new Date().toISOString(),
-      payment_method: paymentMethod,
-      status: "processing",
-    });
-
-  if (typeof orderId === "number" || (!isNaN(orderId) && !String(orderId).includes("-"))) {
-    query = query.eq("id", Number(orderId));
-  } else {
-    query = query.eq("order_id", orderId);
-  }
-
-  const { data, error } = await query.select();
-
-  if (error) {
-    console.error("Error marking order paid:", error.message);
-    throw new Error(error.message);
-  }
-
-  return data?.[0] || data;
-}
-
-export async function deleteMultipleCartItem(userId, checkedCartItems) {
-  const cartItemIds = checkedCartItems.map((item) => item.id);
-
-  const { data, error } = await supabase
-    .from("cart")
-    .delete()
-    .in("id", cartItemIds)
-    .eq("user_id", userId)
-    .select();
-
-  if (error) {
-    console.error("Error deleting multiple cart items:", error.message);
     throw new Error(error.message);
   }
 
@@ -230,25 +114,29 @@ export async function deleteMultipleCartItem(userId, checkedCartItems) {
 }
 
 /**
- * Concurrency-Safe Inventory Checkout RPC with Row-Level Pessimistic Locking
- * Calls postgres function `process_order_checkout`
- * @param {string} orderId
- * @param {Array<{product_id: number, quantity: number}>} items
+ * Verify a Flutterwave transaction server-side via Edge Function and update inventory/order
+ * @param {{ orderId: string, transactionId: string | number, txRef?: string }} params
  */
-export async function processCheckoutRPC(orderId, items) {
-  const formattedItems = items.map((i) => ({
-    product_id: Number(i.product_id),
-    quantity: Number(i.quantity || i.product_quantity),
-  }));
-
-  const { data, error } = await supabase.rpc("process_order_checkout", {
-    p_order_id: orderId,
-    p_items: formattedItems,
+export async function verifyPaymentWithServer({ orderId, transactionId, txRef }) {
+  const { data, error } = await supabase.functions.invoke("verify-payment", {
+    body: { orderId, transactionId, txRef },
   });
 
   if (error) {
-    console.error("Pessimistic Locking RPC Error:", error);
-    throw new Error(error.message);
+    let message = error.message || "Payment verification failed";
+    try {
+      if (error.context && typeof error.context.json === "function") {
+        const errBody = await error.context.json();
+        if (errBody?.error) message = errBody.error;
+      }
+    } catch {
+      // Keep default invocation error message
+    }
+    throw new Error(message);
+  }
+
+  if (!data?.verified) {
+    throw new Error(data?.error || "Payment could not be verified with Flutterwave.");
   }
 
   return data;

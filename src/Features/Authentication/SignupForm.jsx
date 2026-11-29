@@ -61,7 +61,7 @@ const PasswordStrengthContainer = styled.div`
   .text {
     font-size: 1.1rem;
     font-weight: 600;
-    color: ${(props) => props.strengthColor || "var(--color-grey-400)"};
+    color: ${(props) => props.$strengthColor || "var(--color-grey-400)"};
     display: flex;
     align-items: center;
     gap: 0.4rem;
@@ -260,7 +260,7 @@ export default function SignupForm({ setActiveTab }) {
 
       {/* PASSWORD STRENGTH VISUALIZER */}
       {watchedPassword && (
-        <PasswordStrengthContainer strengthColor={strength.color}>
+        <PasswordStrengthContainer $strengthColor={strength.color}>
           <div className="bar-row">
             {[1, 2, 3, 4].map((idx) => (
               <div

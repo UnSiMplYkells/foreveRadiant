@@ -21,6 +21,7 @@ import {
 } from "../../Hooks/usePromos";
 import { promoCodeSchema } from "../../Validation/schemas";
 import Loader from "../../ui/Loader";
+import ConfirmModal from "../../ui/ConfirmModal";
 
 const PageWrapper = styled.div`
   display: flex;
@@ -487,6 +488,7 @@ export default function AdminPromos() {
   const [editingPromo, setEditingPromo] = useState(null);
   const [formState, setFormState] = useState(INITIAL_FORM);
   const [formErrors, setFormErrors] = useState({});
+  const [promoPendingDelete, setPromoPendingDelete] = useState(null);
 
   const stats = useMemo(() => {
     let activeNow = 0;
@@ -523,16 +525,24 @@ export default function AdminPromos() {
     setIsModalOpen(true);
   }
 
-  function openEditModal(promo) {
+  function openEditModal(promo, { reactivate = false } = {}) {
+    const isPastExpiry =
+      promo.mode === "timed" && promo.expires_at && new Date(promo.expires_at).getTime() <= Date.now();
+    const defaultFutureExpiry = toLocalDateTimeInput(
+      new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString()
+    );
     setEditingPromo(promo);
     setFormState({
       code: promo.code || "",
       discount_percent: promo.discount_percent || 10,
       description: promo.description || "",
       mode: promo.mode || "manual",
-      expires_at: toLocalDateTimeInput(promo.expires_at),
+      expires_at:
+        reactivate && isPastExpiry
+          ? defaultFutureExpiry
+          : toLocalDateTimeInput(promo.expires_at),
       max_uses: promo.max_uses ?? "",
-      is_active: promo.is_active !== false,
+      is_active: reactivate ? true : promo.is_active !== false,
     });
     setFormErrors({});
     setIsModalOpen(true);
@@ -558,7 +568,7 @@ export default function AdminPromos() {
 
     if (!parsed.success) {
       const nextErrors = {};
-      parsed.error.errors.forEach((issue) => {
+      parsed.error.issues.forEach((issue) => {
         const key = issue.path[0] || "form";
         if (!nextErrors[key]) nextErrors[key] = issue.message;
       });
@@ -566,16 +576,20 @@ export default function AdminPromos() {
       return;
     }
 
-    if (editingPromo) {
-      await updatePromo({
-        id: editingPromo.id,
-        updates: parsed.data,
-      });
-    } else {
-      await createPromo(parsed.data);
-    }
+    try {
+      if (editingPromo) {
+        await updatePromo({
+          id: editingPromo.id,
+          updates: parsed.data,
+        });
+      } else {
+        await createPromo(parsed.data);
+      }
 
-    setIsModalOpen(false);
+      setIsModalOpen(false);
+    } catch {
+      // Hook onError displays toast; keep modal open for corrections
+    }
   }
 
   function handleToggleActive(promo) {
@@ -586,9 +600,7 @@ export default function AdminPromos() {
   }
 
   function handleDelete(promo) {
-    if (window.confirm(`Delete promo code "${promo.code}" permanently?`)) {
-      removePromo(promo.id);
-    }
+    setPromoPendingDelete(promo);
   }
 
   if (isLoading) return <Loader />;
@@ -740,17 +752,31 @@ export default function AdminPromos() {
                       </td>
                       <td>
                         <ActionGroup>
-                          <IconActionBtn
-                            type="button"
-                            disabled={isUpdating}
-                            $bg={promo.is_active ? "#fef2f2" : "#ecfdf5"}
-                            $color={promo.is_active ? "#b91c1c" : "#15803d"}
-                            $border={promo.is_active ? "#fecaca" : "#a7f3d0"}
-                            onClick={() => handleToggleActive(promo)}
-                          >
-                            {promo.is_active ? <FaToggleOff /> : <FaToggleOn />}
-                            {promo.is_active ? "Turn Off" : "Activate"}
-                          </IconActionBtn>
+                          {status.key === "expired" ? (
+                            <IconActionBtn
+                              type="button"
+                              disabled={isUpdating}
+                              $bg="#f3f4f6"
+                              $color="#374151"
+                              $border="#d1d5db"
+                              onClick={() => openEditModal(promo, { reactivate: true })}
+                              title="Update expiration date or switch to manual to reactivate"
+                            >
+                              <FaClock /> Reactivate
+                            </IconActionBtn>
+                          ) : (
+                            <IconActionBtn
+                              type="button"
+                              disabled={isUpdating}
+                              $bg={promo.is_active ? "#fef2f2" : "#ecfdf5"}
+                              $color={promo.is_active ? "#b91c1c" : "#15803d"}
+                              $border={promo.is_active ? "#fecaca" : "#a7f3d0"}
+                              onClick={() => handleToggleActive(promo)}
+                            >
+                              {promo.is_active ? <FaToggleOff /> : <FaToggleOn />}
+                              {promo.is_active ? "Turn Off" : "Activate"}
+                            </IconActionBtn>
+                          )}
 
                           <IconActionBtn type="button" onClick={() => openEditModal(promo)}>
                             <FaEdit /> Edit
@@ -809,7 +835,7 @@ export default function AdminPromos() {
                     id="promo-discount"
                     type="number"
                     min="1"
-                    max="100"
+                    max="99"
                     step="0.5"
                     value={formState.discount_percent}
                     onChange={(e) => setFormState((prev) => ({ ...prev, discount_percent: e.target.value }))}
@@ -920,6 +946,30 @@ export default function AdminPromos() {
           </ModalCard>
         </ModalOverlay>
       )}
+
+      <ConfirmModal
+        isOpen={Boolean(promoPendingDelete)}
+        onClose={() => setPromoPendingDelete(null)}
+        onConfirm={async () => {
+          if (!promoPendingDelete) return;
+          try {
+            await removePromo(promoPendingDelete.id);
+          } catch {
+            // Hook onError displays toast
+          } finally {
+            setPromoPendingDelete(null);
+          }
+        }}
+        title="Delete Promo Code"
+        message={
+          promoPendingDelete
+            ? `Delete promo code "${promoPendingDelete.code}" permanently? Customers will no longer be able to redeem it.`
+            : ""
+        }
+        confirmText="Delete Promo Code"
+        variant="danger"
+        isLoading={isDeleting}
+      />
     </PageWrapper>
   );
 }

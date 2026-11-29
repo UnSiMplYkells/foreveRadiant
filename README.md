@@ -56,9 +56,10 @@ Full-stack botanical skincare and haircare e-commerce platform built with React,
 
 ## Core Engineering Features
 
-### 1. Concurrency-Safe Checkout (`FOR UPDATE` Row Locking)
-- Checkout executes the PostgreSQL `SECURITY DEFINER` RPC `process_order_checkout(p_order_id, p_items)` rather than mutating stock from the browser.
-- Inventory rows in `public.products` are locked sequentially with `SELECT ... FOR UPDATE`, rejecting orders with insufficient stock before committing and rolling back atomically on failure.
+### 1. Server-Authoritative Order Placement & Payment Verification
+- Checkout places orders via `create_verified_order(p_cart_item_ids, p_shipping_address, p_zip_code, p_contact, p_promo_code)`, resolving product/variant prices from `public.products.size` / `price` and `discount` server-side (`FOR UPDATE` row-level locking).
+- Direct client REST inserts to `orders`/`order_items` and direct mutations to `process_order_checkout`, `restore_order_inventory`, `redeem_promo_code`, and `handle_payment_webhook` are locked down to `service_role` / `is_admin()`.
+- Payments are verified server-to-server against Flutterwave's V3 verification API by the `verify-payment` Edge Function (authenticated JWT + order ownership check) or `payment-webhook` Edge Function (fail-closed signature verification) before atomic inventory deduction.
 
 ### 2. Decoupled Payment Verification & Order Fulfillment
 - Payment state (`is_paid`, `payment_status`, `paid_at`, `payment_method`) is stored separately from fulfillment `status` (`pending` → `processing` → `shipped` → `delivered`) so advancing delivery stages never overwrites payment history.
@@ -66,24 +67,23 @@ Full-stack botanical skincare and haircare e-commerce platform built with React,
 - Customer checkout (`Orders.jsx`) integrates `flutterwave-react-v3` and checks `is_paid` / `payment_status` independently of delivery status.
 
 ### 3. Promo Code Engine (Manual & Time-Based)
-- Storefront cart totals (`CartTotals.jsx`) validate promo codes via `validate_promo_code(p_code)` and atomically increment redemptions via `redeem_promo_code(p_code)`, persisting `promo_code` and `discount_amount` onto `public.orders`.
-- Administrators manage campaigns from `/admin/promos` (`AdminPromos.jsx`), supporting both **manual codes** (active until toggled off, such as `RADIANT15`) and **time-based codes** (auto-expiring at a configured timestamp), alongside optional usage caps.
+- Storefront cart totals (`CartTotals.jsx`) validate promo codes via `validate_promo_code(p_code)` while atomic promo redemption runs server-side inside `create_verified_order(...)`, persisting `promo_code` and `discount_amount` onto `public.orders`.
+- Administrators manage campaigns from `/admin/promos` (`AdminPromos.jsx`), supporting both **manual codes** (active until toggled off, such as `RADIANT15`) and **time-based codes** (auto-expiring at a configured timestamp), alongside optional usage caps (capped below 100%).
 
-### 4. Verified-Buyer Review Gating
-- Product reviews in `public.reviews` are restricted to customers who actually purchased the product.
-- Enforced at both the UI layer (`Reviews.jsx`, `apiReviews.js`) and database layer via `has_user_purchased_product(user_id, product_id)` and the `BEFORE INSERT` trigger `trg_check_review_verified_buyer`.
+### 4. Verified-Buyer Review Gating & PII Protection
+- Product reviews in `public.reviews` exclude email PII (`user_email` removed), lock immutable fields (`user_id`, `product_id`, `is_verified_buyer`) on update via trigger, and remain restricted to customers who actually purchased the product via `has_user_purchased_product(user_id, product_id)` and `trg_check_review_verified_buyer`.
 
 ### 5. Role-Protected Multi-Page Admin Portal
-- Guarded by `AdminRoute.jsx` (`public.users.role = 'admin'` checked via `is_admin()` RLS helper) across dedicated nested routes:
+- Guarded by `AdminRoute.jsx` (`public.users.role = 'admin'` checked via `is_admin()` RLS helper) across dedicated nested routes (`Admin` login routes straight to `/admin` with role-scoped navigation):
   - `/admin`: Store overview metrics, low-stock notices, and recent order activity.
   - `/admin/products`: Catalog CRUD, storage image uploads, multi-size pricing variants (`50ml`, `100ml`, `250ml`, etc.), and per-SKU insight modals (`ProductInsightsModal.jsx`).
   - `/admin/orders`: Filterable fulfillment pipeline with manual payment verification and unpaid shipping locks.
   - `/admin/analytics`: 30-day revenue trends, top-yielding products, and category distribution rendered with **Recharts** via `get_admin_kpis()` and `get_sales_trends()` RPCs.
   - `/admin/promos`: Issue, schedule, pause, or edit storewide discount codes.
-  - `/admin/profile`: Admin account details and password update view.
+  - `/admin/profile`: Administrator account and security settings.
 
-### 6. Validation, Responsive Navigation & Theming
-- **Runtime DTO Validation:** Product payloads, registration/login forms, checkout delivery fields, reviews, and promo code definitions are validated with **Zod** (`src/Validation/schemas.js`).
+### 6. Validation, Error Recovery, Modals & Theming
+- **Runtime DTO Validation & Modals:** Zod schemas (`src/Validation/schemas.js`), app-wide React `ErrorBoundary`, `import.meta.env.DEV`-gated React Query DevTools, and accessible dark/light `<ConfirmModal />` dialogs.
 - **Portal Mobile Navigation:** `MobileDrawer.jsx` renders via `createPortal(..., document.body)` so sticky header `backdrop-filter` stacking contexts never clip mobile overlays.
 - **Light & Dark Mode:** CSS custom property theme tokens managed in `DarkModeContext.jsx` and `GlobalStyles.js`.
 
@@ -107,6 +107,10 @@ SQL migrations are located in `supabase/migrations/`:
 | `20261123230000_enforce_order_payment_fulfillment_locks.sql` | Adds `is_paid`, `payment_method`, `paid_at` and trigger locking unpaid fulfillment |
 | `20261124000000_verified_purchaser_reviews.sql` | Adds `has_user_purchased_product` RPC and verified-buyer insert trigger |
 | `20261127000001_promo_codes_system.sql` | Creates `promo_codes` table, `validate_promo_code` / `redeem_promo_code` RPCs, order promo columns, and seeds `RADIANT15` |
+| `20261128100000_fix_rls_and_sequence.sql` | Fixes RLS and product ID sequence alignment |
+| `20261128110000_newsletter_subscribers.sql` | Adds `newsletter_subscribers` table and insert RLS |
+| `20261128120000_checkout_inventory_zipcode_security.sql` | Enforces 6-digit zipcode & inventory checkout guardrails |
+| `20261129000000_enterprise_security_and_checkout_hardening.sql` | Adds `create_verified_order`, Vault `get_internal_secret`, `pg_net` schema relocation, `avatars` bucket policies, `reviews` PII removal & trigger lock, and `CHECK` constraints |
 
 ---
 
@@ -168,7 +172,7 @@ One-click quick-fill buttons are available on `/login` for testing both roles:
 
 | Role | Email | Password | Scope |
 | :--- | :--- | :--- | :--- |
-| **Admin** | `admin@foreverradiant.com` | `Password123!` | Access to `/admin/*` (products, orders, promos, analytics) and storefront |
+| **Admin** | `admin@foreverradiant.com` | `Password123!` | Routes directly to `/admin/*` (products, orders, promos, analytics) |
 | **Customer** | `customer@foreverradiant.com` | `Password123!` | Cart, promo codes, checkout, order history, and verified reviews |
 
 ---

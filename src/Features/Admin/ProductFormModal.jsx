@@ -7,6 +7,7 @@ import { useCreateProduct } from "../../Hooks/useCreateProduct";
 import { useUpdateProduct } from "../../Hooks/useUpdateProduct";
 import { useUploadProductImage } from "../../Hooks/useUploadProductImage";
 import MiniLoader from "../../ui/MiniLoader";
+import { normalizeProductSizes } from "../../utils/pricing";
 import toast from "react-hot-toast";
 
 const Overlay = styled.div`
@@ -352,32 +353,7 @@ export default function ProductFormModal({ isOpen, onClose, productToEdit }) {
       );
 
       // Parse and normalize size variants
-      let loadedSizes = [];
-      if (Array.isArray(productToEdit.size)) {
-        loadedSizes = productToEdit.size.map((v) => {
-          if (typeof v === "object" && v !== null && v.size) {
-            return {
-              size: String(v.size),
-              price: Number(v.price) || Number(productToEdit.price) || 5000,
-            };
-          }
-          const label = String(v).includes("ml") || String(v).includes("g") ? String(v) : `${v}ml`;
-          return { size: label, price: Number(productToEdit.price) || 5000 };
-        });
-      } else if (typeof productToEdit.size === "string") {
-        try {
-          const parsed = JSON.parse(productToEdit.size);
-          if (Array.isArray(parsed)) {
-            loadedSizes = parsed.map((v) =>
-              typeof v === "object" && v !== null && v.size
-                ? { size: String(v.size), price: Number(v.price) || Number(productToEdit.price) || 5000 }
-                : { size: String(v), price: Number(productToEdit.price) || 5000 }
-            );
-          }
-        } catch {
-          loadedSizes = [{ size: productToEdit.size, price: Number(productToEdit.price) || 5000 }];
-        }
-      }
+      let loadedSizes = normalizeProductSizes(productToEdit.size, productToEdit.price);
 
       if (loadedSizes.length === 0) {
         const base = Number(productToEdit?.price) || 5000;
@@ -533,6 +509,7 @@ export default function ProductFormModal({ isOpen, onClose, productToEdit }) {
                 <option value="haircare">Haircare</option>
                 <option value="wellness">Wellness</option>
                 <option value="bodycare">Bodycare</option>
+                <option value="fragrance">Fragrance</option>
               </select>
               {errors.category && <ErrorText>{errors.category.message}</ErrorText>}
             </FormGroup>
@@ -568,7 +545,7 @@ export default function ProductFormModal({ isOpen, onClose, productToEdit }) {
                 id="discount"
                 type="number"
                 min="0"
-                max="100"
+                max="99"
                 placeholder="0"
                 {...register("discount")}
               />
@@ -669,7 +646,7 @@ export default function ProductFormModal({ isOpen, onClose, productToEdit }) {
           </FormGroup>
 
           <FormGroup>
-            <label>Product Images (Supabase Storage Bucket: `products`)</label>
+            <label>Product Images</label>
             <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
               <input
                 type="file"

@@ -13,6 +13,8 @@ import {
 import { useAllOrders } from "../../Hooks/useAllOrders";
 import { useUpdateOrderStatus } from "../../Features/Order/useUpdateOrderStatus";
 import Loader from "../../ui/Loader";
+import ConfirmModal from "../../ui/ConfirmModal";
+import { isOrderPaid, shortOrderRef } from "../../utils/pricing";
 
 const OrdersPageWrapper = styled.div`
   display: flex;
@@ -332,6 +334,7 @@ const VerifyPaymentBtn = styled.button`
 export default function AdminOrders() {
   const [selectedStatusTab, setSelectedStatusTab] = useState("all");
   const [searchTerm, setSearchTerm] = useState("");
+  const [orderDialog, setOrderDialog] = useState(null);
 
   const { orders = [], isLoading: isOrdersLoading } = useAllOrders();
   const {
@@ -340,14 +343,6 @@ export default function AdminOrders() {
     confirmPayment,
     isConfirming: isConfirmingPayment,
   } = useUpdateOrderStatus();
-
-  // Helper to determine if an order is paid
-  function isOrderPaid(o) {
-    if (o.is_paid === true) return true;
-    if (String(o.payment_status || "").toLowerCase() === "paid") return true;
-    const status = String(o.status || "").toLowerCase();
-    return ["paid", "shipped", "delivered"].includes(status);
-  }
 
   // Status mapping for pipeline
   function getOrderStatusDetails(status, isPaid) {
@@ -421,10 +416,13 @@ export default function AdminOrders() {
 
   function handleStatusPipelineUpdate(order, targetStatus) {
     const isPaid = isOrderPaid(order);
+    const refLabel = shortOrderRef(order.order_id || order.id, order.created_at);
     if (!isPaid && (targetStatus === "shipped" || targetStatus === "delivered")) {
-      window.alert(
-        `Action Blocked: Order #${order.order_id || order.id} has NOT been paid! You cannot ship or fulfill unpaid orders.`
-      );
+      setOrderDialog({
+        type: "alert",
+        title: "Fulfillment Blocked",
+        message: `Order #${refLabel} has NOT been paid yet. You cannot ship or fulfill unpaid orders until payment is verified.`,
+      });
       return;
     }
 
@@ -436,19 +434,16 @@ export default function AdminOrders() {
 
   function handleConfirmManualPayment(order) {
     const amount = Number(order.total_price || 0).toLocaleString();
-    const confirmed = window.confirm(
-      `Confirm Payment for Order #${order.order_id || order.id}?\n\n` +
-      `Customer: ${order.full_name || "Valued Customer"}\n` +
-      `Amount: ₦${amount}\n\n` +
-      `Confirming verifies that payment has been received (via bank transfer, cash, or POS) and unlocks the fulfillment pipeline.`
-    );
-
-    if (confirmed) {
-      confirmPayment({
-        orderId: order.order_id || order.id,
-        paymentMethod: "manual_verified_by_admin",
-      });
-    }
+    const refLabel = shortOrderRef(order.order_id || order.id, order.created_at);
+    setOrderDialog({
+      type: "confirm_payment",
+      title: `Confirm Payment for #${refLabel}?`,
+      message:
+        `Customer: ${order.full_name || "Valued Customer"}\n` +
+        `Amount: ₦${amount}\n\n` +
+        `Confirming verifies that payment has been received (via bank transfer, cash, or POS) and unlocks the fulfillment pipeline.`,
+      orderId: order.order_id || order.id,
+    });
   }
 
   // Calculate counts for insight cards and tabs
@@ -459,7 +454,9 @@ export default function AdminOrders() {
   }).length;
   const shippedCount = orders.filter((o) => String(o.status || "").toLowerCase() === "shipped").length;
   const deliveredCount = orders.filter((o) => String(o.status || "").toLowerCase() === "delivered").length;
-  const totalRevenue = orders.reduce((sum, o) => sum + Number(o.total_price || 0), 0);
+  const totalRevenue = orders
+    .filter(isOrderPaid)
+    .reduce((sum, o) => sum + Number(o.total_price || 0), 0);
 
   // Filtered orders
   const filteredOrders = useMemo(() => {
@@ -479,7 +476,9 @@ export default function AdminOrders() {
 
       if (searchTerm.trim()) {
         const query = searchTerm.toLowerCase();
-        const refMatch = String(o.order_id || "").toLowerCase().includes(query);
+        const refMatch =
+          String(o.order_id || "").toLowerCase().includes(query) ||
+          shortOrderRef(o.order_id, o.created_at).toLowerCase().includes(query);
         const nameMatch = String(o.full_name || "").toLowerCase().includes(query);
         const emailMatch = String(o.email || "").toLowerCase().includes(query);
         return refMatch || nameMatch || emailMatch;
@@ -541,10 +540,10 @@ export default function AdminOrders() {
 
         <InsightCard $accent="#059669">
           <div className="card-label">
-            <span>Order Volume</span>
+            <span>Paid Revenue</span>
           </div>
           <div className="card-value">₦{totalRevenue.toLocaleString()}</div>
-          <div className="card-sub">Cumulative order value</div>
+          <div className="card-sub">Settled volume across paid orders</div>
         </InsightCard>
       </InsightCardsGrid>
 
@@ -629,7 +628,7 @@ export default function AdminOrders() {
                   <th>Total Amount</th>
                   <th>Payment State</th>
                   <th>Fulfillment Pipeline (Status Flow)</th>
-                  <th>Items Count</th>
+                  <th>Items</th>
                   <th>Created At</th>
                 </tr>
               </thead>
@@ -645,13 +644,20 @@ export default function AdminOrders() {
                     : isPaid
                     ? "processing"
                     : "pending";
+                  const itemCount = o.order_items?.length || 0;
 
                   return (
                     <tr key={o.id || o.order_id}>
                       <td>
-                        <code style={{ fontSize: "0.82rem", color: "var(--color-brown, #7c2d12)", fontWeight: "600" }}>
-                          {o.order_id}
+                        <code
+                          style={{ fontSize: "0.82rem", color: "var(--color-brown, #7c2d12)", fontWeight: "700" }}
+                          title={o.order_id}
+                        >
+                          {shortOrderRef(o.order_id, o.created_at)}
                         </code>
+                        <div style={{ fontSize: "0.7rem", color: "var(--color-grey-400, #9ca3af)", marginTop: "2px" }}>
+                          {String(o.order_id || "").slice(0, 8)}
+                        </div>
                       </td>
                       <td>
                         <strong style={{ color: "var(--text-primary, #111827)" }}>
@@ -671,6 +677,14 @@ export default function AdminOrders() {
                         <strong style={{ color: "var(--text-primary, #111827)" }}>
                           ₦{Number(o.total_price || 0).toLocaleString()}
                         </strong>
+                        {o.promo_code && (
+                          <div style={{ fontSize: "0.74rem", color: "#15803d", fontWeight: 600, marginTop: "2px" }}>
+                            Promo: {o.promo_code}
+                            {Number(o.discount_amount) > 0
+                              ? ` (-₦${Number(o.discount_amount).toLocaleString()})`
+                              : ""}
+                          </div>
+                        )}
                       </td>
 
                       {/* Payment State Column */}
@@ -757,7 +771,21 @@ export default function AdminOrders() {
                         </StatusPipelineCell>
                       </td>
 
-                      <td>{o.order_items?.length || 0} items</td>
+                      <td>
+                        <div style={{ fontWeight: 600 }}>
+                          {itemCount} {itemCount === 1 ? "item" : "items"}
+                        </div>
+                        {Array.isArray(o.order_items) && o.order_items.length > 0 && (
+                          <ul style={{ margin: "4px 0 0", paddingLeft: "14px", fontSize: "0.76rem", color: "var(--color-grey-500, #6b7280)" }}>
+                            {o.order_items.map((item) => (
+                              <li key={item.id || `${item.product_id}-${item.product_size_ml}`}>
+                                {item.product_name} × {item.product_quantity}
+                                {item.product_size_ml ? ` (${item.product_size_ml})` : ""}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </td>
                       <td style={{ fontSize: "0.82rem", color: "var(--color-grey-500, #6b7280)" }}>
                         {o.created_at ? new Date(o.created_at).toLocaleDateString() : "Recent"}
                       </td>
@@ -769,6 +797,30 @@ export default function AdminOrders() {
           </div>
         )}
       </TableContainer>
+
+      <ConfirmModal
+        isOpen={Boolean(orderDialog)}
+        onClose={() => setOrderDialog(null)}
+        onConfirm={
+          orderDialog?.type === "confirm_payment"
+            ? () => {
+                confirmPayment(
+                  {
+                    orderId: orderDialog.orderId,
+                    paymentMethod: "manual_verified_by_admin",
+                  },
+                  { onSettled: () => setOrderDialog(null) }
+                );
+              }
+            : () => setOrderDialog(null)
+        }
+        title={orderDialog?.title || "Order Notice"}
+        message={orderDialog?.message || ""}
+        confirmText={orderDialog?.type === "confirm_payment" ? "Verify & Confirm Payment" : "Understood"}
+        variant={orderDialog?.type === "confirm_payment" ? "warning" : "info"}
+        showCancel={orderDialog?.type === "confirm_payment"}
+        isLoading={isConfirmingPayment}
+      />
     </OrdersPageWrapper>
   );
 }

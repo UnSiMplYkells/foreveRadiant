@@ -49,7 +49,7 @@ export function useUpdateUserDetails() {
 /**
  * Hook to check current user role ('customer' or 'admin')
  */
-export function useUserRole() {
+function useUserRole() {
   const { user, isLoading: isAuthLoading } = useUser();
   const userId = user?.id;
 

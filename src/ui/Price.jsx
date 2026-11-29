@@ -1,94 +1,84 @@
-import styled, { css } from 'styled-components';
+import styled, { css } from "styled-components";
 import { useLocation } from "react-router-dom";
+import { formatNaira, getDiscountedPrice } from "../utils/pricing";
 
 const Parent = styled.div`
-  ${({pathname}) =>
-      pathname.startsWith("/productDetails") &&
-      css`
-        font-size: 2.2rem;
-  `}
-`
+  ${({ $pathname }) =>
+    $pathname.startsWith("/productDetails") &&
+    css`
+      font-size: 2.2rem;
+    `}
+`;
 
 const Discount = styled.div`
   display: flex;
   align-items: baseline;
-  gap: 4rem;
+  gap: 1.6rem;
+  flex-wrap: wrap;
 
-  @media(width < 540px){
-    gap: .2rem;
+  @media (width < 540px) {
+    gap: 0.6rem;
 
-    ${({pathname}) =>
-      pathname.startsWith("/productDetails") &&
+    ${({ $pathname }) =>
+      $pathname.startsWith("/productDetails") &&
       css`
-        gap: 3rem;
-    `}
+        gap: 1.6rem;
+      `}
   }
 
-  @media(width < 350px){
-    font-size: .8rem;
+  @media (width < 350px) {
+    font-size: 0.8rem;
   }
-`
+`;
+
 const AltPrice = styled.div`
   display: flex;
   align-items: baseline;
-  gap: .2rem;
+  gap: 0.6rem;
   font-weight: 600;
 
-  ${({pathname}) =>
-    pathname.startsWith("/productDetails") &&
+  ${({ $pathname }) =>
+    $pathname.startsWith("/productDetails") &&
     css`
-      gap: .5rem;
-  `}
-`
+      gap: 0.8rem;
+    `}
+`;
+
 const Span = styled.span`
   font-size: 1rem;
-  color: ${({type}) => (type === 'price' ? 'inherit' : 'red')};
-  text-decoration: ${({ discount, variation }) => !discount ? (variation === "dashed" ? "line-through" : "") : ""}; /*checks if discount is present, if present and variation = dashed, strikesthroght the elem*/
+  color: ${({ $type }) => ($type === "price" ? "inherit" : "#dc2626")};
+  text-decoration: ${({ $discount, $variation }) =>
+    !$discount && $variation === "dashed" ? "line-through" : "none"};
+  opacity: ${({ $variation }) => ($variation === "dashed" ? 0.65 : 1)};
 
-  ${({pathname}) =>
-      pathname.startsWith("/productDetails") &&
-      css`
-        font-size: 1.2rem;
-  `}
-`
-
-const Only = styled.span`
-  vertical-align: sub;
-  font-size: 1rem;
-  position: relative;
-  bottom: 4px;
-
-  ${({pathname}) =>
-    pathname.startsWith("/productDetails") &&
+  ${({ $pathname }) =>
+    $pathname.startsWith("/productDetails") &&
     css`
-      font-size: 1rem;
-      bottom: 5px;
-  `}
-`
+      font-size: 1.25rem;
+    `}
+`;
 
-export default function Price({price, discount}){
+export default function Price({ price, discount = 0 }) {
   const { pathname } = useLocation();
+  const basePrice = Number(price) || 0;
+  const pct = Number(discount) || 0;
+  const discountedPrice = getDiscountedPrice(basePrice, pct);
 
-  var discountedPrice = {price}
-  if(discount >= 1){
-    discountedPrice = Math.ceil(price - (price * (discount/100))) // convert discount to percentage, then multiply with price to get discount, then subtract from price to get discountedPrice
-  }
-
-  return(
-    <Parent pathname={pathname}>
-      { discount > 0 ?( 
-        <Discount pathname={pathname}> 
-          <AltPrice pathname={pathname}>
-            <h4><Span pathname={pathname} type="price">NGN</Span>{discountedPrice}<Only pathname={pathname} >only</Only></h4>
-            <Span pathname={pathname} type="price" variation="dashed">NGN{price}</Span>  {/* show price so it can be striked throught when discounted */}
+  return (
+    <Parent $pathname={pathname}>
+      {pct > 0 ? (
+        <Discount $pathname={pathname}>
+          <AltPrice $pathname={pathname}>
+            <h4>{formatNaira(discountedPrice)}</h4>
+            <Span $pathname={pathname} $type="price" $variation="dashed">
+              {formatNaira(basePrice)}
+            </Span>
           </AltPrice>
-          <Span pathname={pathname}>-{discount}%</Span> {/*shows discount */}
-        </Discount> 
-          ):( 
-        <h4><Span pathname={pathname} type="price">NGN</Span>{price}<Only pathname={pathname}>only</Only></h4>   /* show price when no discount */
+          <Span $pathname={pathname}>-{pct}%</Span>
+        </Discount>
+      ) : (
+        <h4>{formatNaira(basePrice)}</h4>
       )}
     </Parent>
-  )
+  );
 }
-
-

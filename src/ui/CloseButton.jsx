@@ -41,7 +41,7 @@ const CloseButtonStyled = styled.button`
     transform: translate(-50%, -50%) rotate(-45deg);
   }
 
-  ${({ hideOnLogin }) => hideOnLogin && `
+  ${({ $hideOnLogin }) => $hideOnLogin && `
     @media (max-width: 700px) {
       display: none;
     }
@@ -49,5 +49,12 @@ const CloseButtonStyled = styled.button`
 `;
 
 export default function CloseButton({ onClick, hideOnLogin }) {
-  return <CloseButtonStyled onClick={onClick} hideOnLogin={hideOnLogin}/>;
+  return (
+    <CloseButtonStyled
+      type="button"
+      aria-label="Close modal"
+      onClick={onClick}
+      $hideOnLogin={hideOnLogin}
+    />
+  );
 }

@@ -9,3 +9,9 @@ enabled = true
 verify_jwt = false
 import_map = "./functions/payment-webhook/deno.json"
 entrypoint = "./functions/payment-webhook/index.ts"
+
+[functions.verify-payment]
+enabled = true
+verify_jwt = true
+import_map = "./functions/verify-payment/deno.json"
+entrypoint = "./functions/verify-payment/index.ts"

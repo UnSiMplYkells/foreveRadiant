@@ -1,20 +1,23 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { createOrder as createOrderApi} from "../../Services/apiOrder";
+import { createVerifiedOrder } from "../../Services/apiOrder";
 import toast from "react-hot-toast";
 
-export function useCreateOrder(){
-  const queryClient = useQueryClient()
+export function useCreateOrder() {
+  const queryClient = useQueryClient();
 
-  const {mutateAsync: createOrder, isPending: isCreatingOrder} = useMutation({
-    mutationFn: ({userId, totalPrice, orderStatus, zipCode, shipTo, orderId, fullName, userEmail, contactInfo, promoCode, discountAmount}) => createOrderApi(userId, totalPrice, orderStatus, zipCode, shipTo, orderId, fullName, userEmail, contactInfo, promoCode, discountAmount),
+  const { mutateAsync: createOrder, isPending: isCreatingOrder } = useMutation({
+    mutationFn: ({ cartItemIds, shippingAddress, zipCode, contact, promoCode }) =>
+      createVerifiedOrder({ cartItemIds, shippingAddress, zipCode, contact, promoCode }),
     onSuccess: () => {
-      queryClient.invalidateQueries(["orders"])
-      toast.success("Order placed successfully")
+      queryClient.invalidateQueries({ queryKey: ["orders"] });
+      queryClient.invalidateQueries({ queryKey: ["all-orders"] });
+      queryClient.invalidateQueries({ queryKey: ["cart"] });
+      // Single success toast is shown by OrderDelivery.jsx after navigation
     },
     onError: (err) => {
-      toast.error(err.message || "could not place order");
+      toast.error(err.message || "Could not place order");
     },
-  })
+  });
 
-  return { createOrder, isCreatingOrder}
+  return { createOrder, isCreatingOrder };
 }

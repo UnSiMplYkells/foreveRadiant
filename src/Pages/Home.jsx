@@ -1,6 +1,7 @@
 import { useState } from "react";
 import styled from "styled-components";
 import { Link } from "react-router-dom";
+import supabase from "../Services/supabase";
 import { useProducts } from "../Hooks/useProducts";
 import CollectionsMenuItem from "../Features/Collections/CollectionsMenuItem";
 import Loader from "../ui/Loader";
@@ -490,15 +491,38 @@ const NewsletterSection = styled.section`
 // ==========================================
 export default function Home() {
   const [email, setEmail] = useState("");
-  const { products, isLoading } = useProducts({ page: 1, limit: 4, category: "All" });
+  const [isSubscribing, setIsSubscribing] = useState(false);
+  const { products, count, isLoading } = useProducts({ page: 1, limit: 4, category: "All" });
 
-  function handleNewsletterSubmit(e) {
+  async function handleNewsletterSubmit(e) {
     e.preventDefault();
-    if (!email || !email.includes("@")) {
+    const cleaned = email.trim().toLowerCase();
+    if (!cleaned || !cleaned.includes("@")) {
       return toast.error("Please provide a valid email address");
     }
-    toast.success("Welcome to the Radiant Circle! Check your inbox for your 15% discount code.");
-    setEmail("");
+
+    setIsSubscribing(true);
+    try {
+      const { error } = await supabase
+        .from("newsletter_subscribers")
+        .insert([{ email: cleaned }]);
+
+      if (error) {
+        if (error.code === "23505") {
+          toast("You're already subscribed to the Radiant Circle!");
+          setEmail("");
+          return;
+        }
+        throw error;
+      }
+
+      toast.success("Welcome to the Radiant Circle! You're subscribed for restock alerts.");
+      setEmail("");
+    } catch {
+      toast.error("Could not subscribe right now. Please try again.");
+    } finally {
+      setIsSubscribing(false);
+    }
   }
 
   return (
@@ -557,13 +581,13 @@ export default function Home() {
           <p>Gentle pH-balanced formulas suited for sensitive skin and protective haircare.</p>
         </FeatureCard>
 
-        <FeatureCard>
+        {/* <FeatureCard>
           <div className="feature-icon">
             <HiOutlineTruck />
           </div>
           <h4>Tracked Delivery</h4>
           <p>Carefully sealed bottles packed safely for reliable nationwide shipping.</p>
-        </FeatureCard>
+        </FeatureCard> */}
 
         <FeatureCard>
           <div className="feature-icon">
@@ -579,7 +603,11 @@ export default function Home() {
         <SectionHeading>
           <h2>Featured <span>Products_</span></h2>
           <Link to="/collection">
-            View All ({products?.length || 0}+ Items) &rarr;
+            {isLoading ? (
+              <>View All &rarr;</>
+            ) : (
+              <>View All ({count || products?.length || 0} Items) &rarr;</>
+            )}
           </Link>
         </SectionHeading>
 
@@ -694,9 +722,12 @@ export default function Home() {
             placeholder="Enter your email address..."
             value={email}
             onChange={(e) => setEmail(e.target.value)}
+            disabled={isSubscribing}
             required
           />
-          <button type="submit">Subscribe</button>
+          <button type="submit" disabled={isSubscribing}>
+            {isSubscribing ? "Subscribing..." : "Subscribe"}
+          </button>
         </form>
       </NewsletterSection>
     </HomeContainer>

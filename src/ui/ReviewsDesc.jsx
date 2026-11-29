@@ -35,11 +35,11 @@ const Tab = styled.li`
 const TabButton = styled.button`
   background: transparent;
   border: none;
-  border-bottom: 3px solid ${(props) => (props.active ? "#d97706" : "transparent")};
-  color: ${(props) => (props.active ? "var(--color-grey-900)" : "var(--color-grey-500)")};
+  border-bottom: 3px solid ${(props) => (props.$active ? "#d97706" : "transparent")};
+  color: ${(props) => (props.$active ? "var(--color-grey-900)" : "var(--color-grey-500)")};
   padding: 1.2rem 2rem;
   font-size: 1.5rem;
-  font-weight: ${(props) => (props.active ? "700" : "500")};
+  font-weight: ${(props) => (props.$active ? "700" : "500")};
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -51,8 +51,8 @@ const TabButton = styled.button`
   }
 
   span.badge {
-    background: ${(props) => (props.active ? "#d97706" : "var(--color-grey-200)")};
-    color: ${(props) => (props.active ? "#ffffff" : "var(--color-grey-600)")};
+    background: ${(props) => (props.$active ? "#d97706" : "var(--color-grey-200)")};
+    color: ${(props) => (props.$active ? "#ffffff" : "var(--color-grey-600)")};
     font-size: 1.1rem;
     font-weight: 700;
     padding: 0.2rem 0.7rem;
@@ -172,7 +172,7 @@ export default function ReviewsDesc({ item = {} }) {
       <TabList>
         <Tab>
           <TabButton
-            active={activeTab === "reviews"}
+            $active={activeTab === "reviews"}
             onClick={() => setActiveTab("reviews")}
           >
             Customer Reviews
@@ -181,7 +181,7 @@ export default function ReviewsDesc({ item = {} }) {
         </Tab>
         <Tab>
           <TabButton
-            active={activeTab === "description"}
+            $active={activeTab === "description"}
             onClick={() => setActiveTab("description")}
           >
             Product Overview & Ritual

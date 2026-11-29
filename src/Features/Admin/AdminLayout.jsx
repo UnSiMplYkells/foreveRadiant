@@ -1,4 +1,4 @@
-import { NavLink, Outlet, Link } from "react-router-dom";
+import { NavLink, Outlet } from "react-router-dom";
 import styled from "styled-components";
 import {
   FaTachometerAlt,
@@ -7,7 +7,6 @@ import {
   FaChartLine,
   FaTag,
   FaUserShield,
-  FaStore,
 } from "react-icons/fa";
 import { useAllOrders } from "../../Hooks/useAllOrders";
 
@@ -107,34 +106,6 @@ const NavBadge = styled.span`
   margin-left: 2px;
 `;
 
-const StorefrontLink = styled(Link)`
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.88rem;
-  font-weight: 600;
-  color: var(--color-brown, #7c2d12);
-  text-decoration: none;
-  padding: 8px 14px;
-  border-radius: 6px;
-  background: var(--bg-surface-soft, #f8f9fa);
-  border: 1px solid var(--border-color, #e5e7eb);
-  transition: all 0.2s ease;
-
-  &:hover {
-    background: var(--color-brown, #7c2d12);
-    color: white;
-    border-color: var(--color-brown, #7c2d12);
-  }
-
-  @media (max-width: 680px) {
-    margin-left: 0;
-    width: 100%;
-    justify-content: center;
-  }
-`;
-
 export default function AdminLayout() {
   const { orders } = useAllOrders();
   const pendingOrdersCount = orders.filter(
@@ -183,11 +154,6 @@ export default function AdminLayout() {
           <FaUserShield />
           <span>Admin Profile</span>
         </AdminTabLink>
-
-        <StorefrontLink to="/home" title="Return to customer store">
-          <FaStore />
-          <span>View Storefront &rarr;</span>
-        </StorefrontLink>
       </AdminNav>
 
       <Outlet />

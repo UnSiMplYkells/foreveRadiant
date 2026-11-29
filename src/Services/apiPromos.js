@@ -51,30 +51,6 @@ export async function validatePromoCode(code) {
 }
 
 /**
- * Atomically increment promo usage_count on order placement
- * @param {string} code
- */
-export async function redeemPromoCode(code) {
-  const normalized = String(code || "").trim().toUpperCase();
-  if (!normalized) return null;
-
-  const { data, error } = await supabase.rpc("redeem_promo_code", {
-    p_code: normalized,
-  });
-
-  if (error) {
-    if (isMissingPromoSchemaError(error)) return null;
-    throw new Error(error.message || "Could not redeem promo code.");
-  }
-
-  if (!data?.success) {
-    throw new Error(data?.message || "Promo code is no longer valid.");
-  }
-
-  return data;
-}
-
-/**
  * Admin: Fetch all promo codes (manual + time-based)
  */
 export async function fetchAllPromoCodes() {
@@ -97,6 +73,11 @@ export async function fetchAllPromoCodes() {
  * Admin: Issue a new promo code
  */
 export async function createPromoCode(payload) {
+  // Block 100% discount promos
+  if (Number(payload.discount_percent) >= 100) {
+    throw new Error("100% discount promos are not permitted. Maximum discount is 99%.");
+  }
+
   const cleanPayload = {
     code: String(payload.code || "").trim().toUpperCase(),
     discount_percent: Number(payload.discount_percent),
@@ -133,6 +114,13 @@ export async function updatePromoCode({ id, updates }) {
   const cleanUpdates = { ...updates };
   if (cleanUpdates.code !== undefined) {
     cleanUpdates.code = String(cleanUpdates.code).trim().toUpperCase();
+  }
+  if (cleanUpdates.discount_percent !== undefined) {
+    const pct = Number(cleanUpdates.discount_percent);
+    if (!Number.isFinite(pct) || pct < 1 || pct >= 100) {
+      throw new Error("Discount percentage must be between 1% and 99%.");
+    }
+    cleanUpdates.discount_percent = pct;
   }
   if (cleanUpdates.mode === "manual") {
     cleanUpdates.expires_at = null;

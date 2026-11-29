@@ -5,31 +5,36 @@ import { Link } from "react-router-dom";
 import UpdateQuantity from "./UpdateQuantity";
 import DeleteItem from "./DeleteCartItem";
 import toast from "react-hot-toast";
+import { formatNaira, formatSizeLabel, getDiscountedPrice, resolveCartItemBasePrice } from "../../utils/pricing";
 
 export default function CartItem({item}) {
-  const { products: { name, image_url=[], price, available}, quantity: itemQuantity, size, id: cartItemId, product_id} = item;
+  const { products = {}, quantity: itemQuantity, size, id: cartItemId, product_id} = item;
+  const { name = "Product", image_url = [], available = 0, discount = 0 } = products || {};
   const dispatch = useDispatch();
 
-  const itemPrice = Number(item.size_price) || Number(price);
-  const formattedSize = size ? (String(size).endsWith("ml") || String(size).endsWith("g") ? size : `${size}ml`) : "";
+  const rawPrice = resolveCartItemBasePrice(item);
+  const discountPct = Number(discount ?? 0);
+  const itemPrice = getDiscountedPrice(rawPrice, discountPct);
+  const formattedSize = formatSizeLabel(size);
 
   const checkedItems = useSelector(state => state.cart.checkedItems);
   const isChecked = checkedItems.includes(cartItemId);
 
   function handleCheckboxChange(e) {
     const checked = e.target.checked;
+    if (checked && available < itemQuantity) {
+      return toast.error("Not enough quantity available");
+    }
     if(checked) {
       dispatch(addCheckedItem(cartItemId));
     } else {
       dispatch(removeCheckedItem(cartItemId));
     }
-
-    if(available < itemQuantity) return toast("Not enough quantity available");
   };
 
   return (
     <li>
-      <ProductDetails checked={isChecked}>
+      <ProductDetails $checked={isChecked}>
         <Details>
           <Input
             type="checkbox"
@@ -41,7 +46,10 @@ export default function CartItem({item}) {
           <Div>
             <Linked to={`/productDetails/${product_id}`}><p>{name}</p></Linked>
             <Div2>
-              <p><span>NGN</span>{itemPrice.toLocaleString()}</p>
+              {discountPct > 0 && (
+                <OriginalPrice>{formatNaira(rawPrice)}</OriginalPrice>
+              )}
+              <p>{formatNaira(itemPrice)}</p>
               {formattedSize && (
                 <VolumeOption><p>{formattedSize}</p></VolumeOption>
               )}
@@ -65,7 +73,7 @@ const ProductDetails = styled.div`
   gap: 50px;
   align-items: center;
   transition: all .2s ease-in;
-  transform: scale(${({checked}) => (checked ? 1.01 : 1)});
+  transform: scale(${({$checked}) => ($checked ? 1.01 : 1)});
 
   &:hover{
     transform: scale(1.01);
@@ -117,6 +125,17 @@ const Div2 = styled.div`
 
   @media (max-width: 360px){
     gap: 5px;
+  }
+`
+
+const OriginalPrice = styled.p`
+  text-decoration: line-through;
+  color: #9ca3af;
+  font-size: 0.85em;
+
+  span {
+    font-weight: 600;
+    font-size: 10px;
   }
 `
 

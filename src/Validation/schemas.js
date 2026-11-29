@@ -3,7 +3,7 @@ import { z } from "zod";
 // ==========================================
 // 1. ADMIN PRODUCT SCHEMA & DTO
 // ==========================================
-export const sizeVariantSchema = z.object({
+const sizeVariantSchema = z.object({
   size: z.string().trim().min(1, "Size label is required (e.g. 50ml)"),
   price: z.coerce.number().positive("Price must be greater than zero"),
 });
@@ -27,7 +27,7 @@ export const productSchema = z.object({
   discount: z.coerce
     .number({ invalid_type_error: "Discount must be a number" })
     .min(0, "Discount cannot be less than 0%")
-    .max(100, "Discount cannot exceed 100%")
+    .max(99, "Discount cannot exceed 99%")
     .default(0),
 
   category: z
@@ -104,19 +104,11 @@ export const userRegistrationSchema = z
     path: ["confirmPassword"],
   });
 
-export function validateRegistrationPayload(data) {
-  return userRegistrationSchema.parse(data);
-}
-
-export function validateLoginPayload(data) {
-  return loginSchema.parse(data);
-}
-
 
 // ==========================================
 // 3. CHECKOUT & ORDER DELIVERY SCHEMA & DTO
 // ==========================================
-export const checkoutItemSchema = z.object({
+const checkoutItemSchema = z.object({
   product_id: z.coerce.number().positive("Valid product ID required"),
   product_name: z.string().min(1, "Product name required"),
   quantity: z.coerce.number().int().positive("Quantity must be at least 1"),
@@ -133,8 +125,10 @@ export const checkoutSchema = z.object({
     .min(5, "Shipping address must be at least 5 characters"),
   contactInfo: z
     .string({ required_error: "Contact phone number is required" })
-    .trim()
-    .regex(/^\+?[0-9]{10,15}$/, "Contact number must be between 10 and 15 digits"),
+    .transform((val) => val.replace(/[\s\-()]/g, "").trim())
+    .pipe(
+      z.string().regex(/^\+?[0-9]{10,15}$/, "Contact number must be between 10 and 15 digits")
+    ),
   zipCode: z
     .string({ required_error: "Zipcode is required" })
     .trim()
@@ -142,10 +136,6 @@ export const checkoutSchema = z.object({
   totalPrice: z.coerce.number().positive("Total price must be greater than zero"),
   items: z.array(checkoutItemSchema).min(1, "Order must contain at least one item"),
 });
-
-export function validateCheckoutPayload(data) {
-  return checkoutSchema.parse(data);
-}
 
 
 // ==========================================
@@ -180,10 +170,6 @@ export const reviewSchema = z.object({
     .or(z.literal("")),
 });
 
-export function validateReviewPayload(data) {
-  return reviewSchema.parse(data);
-}
-
 
 // ==========================================
 // 5. ADMIN PROMO CODE SCHEMA & DTO
@@ -203,13 +189,24 @@ export const promoCodeSchema = z
     discount_percent: z.coerce
       .number({ required_error: "Discount percentage is required" })
       .gt(0, "Discount must be greater than 0%")
-      .max(100, "Discount cannot exceed 100%"),
+      .max(99, "Discount cannot exceed 99% — free orders are not supported"),
     description: z.string().trim().max(200, "Description cannot exceed 200 characters").optional().default(""),
     mode: z.enum(["manual", "timed"]).default("manual"),
     is_active: z.boolean().default(true),
-    expires_at: z.string().nullable().optional(),
+    expires_at: z
+      .string()
+      .nullable()
+      .optional()
+      .refine(
+        (val) => {
+          if (!val) return true; // null / undefined / empty → OK (manual promo)
+          return new Date(val) > new Date();
+        },
+        { message: "Expiry date must be in the future" }
+      ),
     max_uses: z
       .union([z.literal(""), z.null(), z.undefined(), z.coerce.number().int().positive("Max uses must be at least 1")])
+      .optional()
       .transform((val) => (val === "" || val === undefined || val === null ? null : Number(val))),
   })
   .refine(
