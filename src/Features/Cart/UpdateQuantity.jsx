@@ -1,5 +1,4 @@
 import styled from "styled-components";
-import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { updateCartQuantity } from "../../Services/apiCart";
 import toast from "react-hot-toast";
@@ -60,42 +59,46 @@ const Button = styled.button`
   }
 `;
 
-export default function UpdateQuantity({cartItemId, initialQuantity, available}) {
-  const [quantity, setQuantity] = useState(initialQuantity);
+export default function UpdateQuantity({ cartItemId, initialQuantity, available }) {
   const queryClient = useQueryClient();
+  const currentQty = Number(initialQuantity) || 1;
+  const maxAllowed = Math.min(10, Math.max(0, Number(available ?? 10)));
 
-  const { mutate: updateQuantity } = useMutation({
+  const { mutate: updateQuantity, isPending: isUpdating } = useMutation({
     mutationFn: ({ cartItemId, newQuantity }) =>
       updateCartQuantity(cartItemId, newQuantity),
     onSuccess: (updatedItem) => {
       if (updatedItem) {
-        setQuantity(updatedItem.quantity); // Immediately update UI
-        queryClient.invalidateQueries(["cart"]); // Refresh cart data
-        toast.success("Quantity updated")
+        queryClient.invalidateQueries({ queryKey: ["cart"] });
+        toast.success("Quantity updated");
       }
     },
-    onError: () => {
-      toast.error("Failed to update quantity. Please try again.")
+    onError: (err) => {
+      toast.error(err?.message || "Failed to update quantity. Please try again.");
     },
   });
 
   const increment = () => {
-    if (quantity < 10) {
-      updateQuantity({ cartItemId, newQuantity: quantity + 1 });
+    if (!isUpdating && currentQty < maxAllowed) {
+      updateQuantity({ cartItemId, newQuantity: currentQty + 1 });
     }
   };
 
   const decrement = () => {
-    if (quantity > 1) {
-      updateQuantity({ cartItemId, newQuantity: quantity - 1 });
+    if (!isUpdating && currentQty > 1) {
+      updateQuantity({ cartItemId, newQuantity: currentQty - 1 });
     }
   };
 
   return (
     <CounterContainer>
-      <Button onClick={decrement} disabled={initialQuantity === 1 }>-</Button>
-      <QuantityDisplay>{initialQuantity}</QuantityDisplay>
-      <Button onClick={increment} disabled={initialQuantity === 10 || initialQuantity >= available}>+</Button>
+      <Button onClick={decrement} disabled={isUpdating || currentQty <= 1}>
+        -
+      </Button>
+      <QuantityDisplay>{currentQty}</QuantityDisplay>
+      <Button onClick={increment} disabled={isUpdating || currentQty >= maxAllowed}>
+        +
+      </Button>
     </CounterContainer>
   );
 }

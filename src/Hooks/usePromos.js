@@ -44,11 +44,13 @@ export function useUpdatePromoCode() {
 
   const { mutateAsync: updatePromo, isPending: isUpdating } = useMutation({
     mutationFn: updatePromoCode,
-    onSuccess: (updated) => {
+    onSuccess: (updated, variables) => {
+      // Distinguish between a full edit and a simple active/inactive toggle
+      const isToggleOnly = variables && Object.keys(variables.updates || {}).length === 1 && "is_active" in (variables.updates || {});
       toast.success(
-        updated.is_active
-          ? `${updated.code} is now active.`
-          : `${updated.code} has been turned off.`
+        isToggleOnly
+          ? (updated.is_active ? `${updated.code} is now active.` : `${updated.code} has been turned off.`)
+          : `${updated.code} has been updated.`
       );
       queryClient.invalidateQueries({ queryKey: ["admin-promo-codes"] });
     },

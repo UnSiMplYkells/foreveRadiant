@@ -20,6 +20,7 @@ import {
 import { useUserProfile } from "../../Hooks/useUserProfile";
 import ReviewForm from "./ReviewForm";
 import Spinner from "../../ui/Spinner";
+import ConfirmModal from "../../ui/ConfirmModal";
 
 const ReviewsWrapper = styled.div`
   padding: 1rem 0;
@@ -115,7 +116,7 @@ const BarTrack = styled.div`
 
 const BarFill = styled.div`
   height: 100%;
-  width: ${(props) => props.percent}%;
+  width: ${(props) => props.$percent}%;
   background: linear-gradient(90deg, #f59e0b, #d97706);
   border-radius: 999px;
   transition: width 0.4s ease;
@@ -439,6 +440,7 @@ function formatDate(dateString) {
 
 export default function Reviews({ productId }) {
   const [showForm, setShowForm] = useState(false);
+  const [reviewPendingDelete, setReviewPendingDelete] = useState(null);
   const { user, isAdmin, isAuthenticated } = useUserProfile();
   const {
     reviews,
@@ -469,15 +471,19 @@ export default function Reviews({ productId }) {
       {/* 1. RATINGS METRICS HEADER */}
       <MetricsContainer>
         <ScoreBox>
-          <BigRatingNumber>{averageRating}</BigRatingNumber>
+          <BigRatingNumber>{averageRating ?? "—"}</BigRatingNumber>
           <StarsRow>
             {[1, 2, 3, 4, 5].map((star) => (
               <span key={star}>
-                {star <= Math.round(Number(averageRating)) ? <FaStar /> : <FaRegStar />}
+                {totalReviews > 0 && star <= Math.round(Number(averageRating || 0)) ? <FaStar /> : <FaRegStar />}
               </span>
             ))}
           </StarsRow>
-          <TotalReviewsText>Based on {totalReviews} {totalReviews === 1 ? "review" : "reviews"}</TotalReviewsText>
+          <TotalReviewsText>
+            {totalReviews > 0
+              ? `Based on ${totalReviews} ${totalReviews === 1 ? "review" : "reviews"}`
+              : "No reviews yet"}
+          </TotalReviewsText>
         </ScoreBox>
 
         <BarChartBox>
@@ -490,7 +496,7 @@ export default function Reviews({ productId }) {
                   {star} <FaStar style={{ color: "#f59e0b", fontSize: "1.1rem" }} />
                 </BarLabel>
                 <BarTrack>
-                  <BarFill percent={percent} />
+                  <BarFill $percent={percent} />
                 </BarTrack>
                 <BarCount>{count}</BarCount>
               </BarRow>
@@ -629,11 +635,7 @@ export default function Reviews({ productId }) {
                     {canDelete && (
                       <DeleteBtn
                         title="Delete review"
-                        onClick={() => {
-                          if (window.confirm("Are you sure you want to delete this review?")) {
-                            removeReview(r.id);
-                          }
-                        }}
+                        onClick={() => setReviewPendingDelete(r.id)}
                         disabled={isDeleting}
                       >
                         <FaTrashAlt />
@@ -649,6 +651,22 @@ export default function Reviews({ productId }) {
           })}
         </ReviewsList>
       )}
+
+      <ConfirmModal
+        isOpen={Boolean(reviewPendingDelete)}
+        onClose={() => setReviewPendingDelete(null)}
+        onConfirm={() => {
+          if (!reviewPendingDelete) return;
+          removeReview(reviewPendingDelete, {
+            onSettled: () => setReviewPendingDelete(null),
+          });
+        }}
+        title="Delete Review"
+        message="Are you sure you want to permanently remove this customer review?"
+        confirmText="Delete Review"
+        variant="danger"
+        isLoading={isDeleting}
+      />
     </ReviewsWrapper>
   );
 }

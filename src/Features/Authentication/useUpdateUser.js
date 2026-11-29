@@ -7,17 +7,20 @@ export function useUpdateUser(){
 
   const { mutateAsync, isPending: isUpdating} = useMutation({
     mutationFn: updateCurrentUser,
-    onSuccess: (data, variables) => {
-      queryClient.invalidateQueries(["user", variables.userId]);
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["user"] });
     }
   })
 
-  const updateUser = async (userData) => {
+  const updateUser = async (
+    userData,
+    { onSuccess, onError, successMessage = "User account successfully updated" } = {}
+  ) => {
     return toast.promise(
-      mutateAsync(userData),
+      mutateAsync(userData, { onSuccess, onError }),
       {
         loading: "Saving...",
-        success: "User account successfully updated",
+        success: successMessage,
         error: "Could not save.",
       }
     );

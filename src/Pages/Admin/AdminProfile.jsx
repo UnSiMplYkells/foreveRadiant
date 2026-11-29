@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import styled from "styled-components";
 import { useForm } from "react-hook-form";
 import { toast } from "react-hot-toast";
@@ -164,7 +164,7 @@ const ActionButton = styled.button`
 
 const FormGrid = styled.div`
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(${(props) => props.$columns || 2}, minmax(0, 1fr));
   gap: 18px;
 
   @media (max-width: 640px) {
@@ -176,6 +176,7 @@ const FormGroup = styled.div`
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
   grid-column: ${(props) => (props.$fullWidth ? "1 / -1" : "span 1")};
 
   label {
@@ -193,6 +194,8 @@ const FormGroup = styled.div`
   }
 
   input {
+    width: 100%;
+    box-sizing: border-box;
     padding: 10px 14px;
     border: 1px solid var(--border-color, #d1d5db);
     border-radius: 8px;
@@ -265,6 +268,11 @@ export default function AdminProfile() {
 
   const [isEditingName, setIsEditingName] = useState(false);
   const [nameInput, setNameInput] = useState(fullNameDisplay);
+  const [avatarError, setAvatarError] = useState(false);
+
+  useEffect(() => {
+    setNameInput(fullNameDisplay);
+  }, [fullNameDisplay]);
 
   // Password change state
   const {
@@ -288,9 +296,9 @@ export default function AdminProfile() {
     updateUser(
       { fullName: nameInput.trim() },
       {
+        successMessage: "Administrator name updated successfully",
         onSuccess: () => {
           setIsEditingName(false);
-          toast.success("Administrator name updated successfully");
         },
       }
     );
@@ -354,8 +362,12 @@ export default function AdminProfile() {
       <ProfileHero>
         <UserIntro>
           <div className="avatar-frame">
-            {avatarUrl ? (
-              <img src={avatarUrl} alt={fullNameDisplay} />
+            {avatarUrl && !avatarError ? (
+              <img
+                src={avatarUrl}
+                alt={fullNameDisplay}
+                onError={() => setAvatarError(true)}
+              />
             ) : (
               <span className="initials">{initial}</span>
             )}
@@ -367,7 +379,7 @@ export default function AdminProfile() {
                 <FaShieldAlt style={{ fontSize: "0.7rem" }} /> System Administrator
               </AdminRoleBadge>
             </h2>
-            <p className="email">{user?.email || "admin@foreverradiance.com"}</p>
+            <p className="email">{user?.email || "admin@foreverradiant.com"}</p>
           </div>
         </UserIntro>
 
@@ -459,7 +471,7 @@ export default function AdminProfile() {
         </CardHeader>
 
         <form onSubmit={handlePasswordSubmit(onPasswordSubmit)}>
-          <FormGrid style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
+          <FormGrid $columns={3}>
             {/* Current Password */}
             <FormGroup>
               <label htmlFor="currentAdminPassword">

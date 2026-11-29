@@ -20,6 +20,7 @@ WHERE status IN ('not paid', 'Pending', 'pending', 'unpaid');
 CREATE OR REPLACE FUNCTION public.check_order_payment_before_fulfillment()
 RETURNS trigger
 LANGUAGE plpgsql
+SET search_path = public
 AS $$
 BEGIN
   -- Strict Check: An order cannot be set to shipped or delivered if is_paid is false
@@ -31,14 +32,18 @@ BEGIN
   -- Synchronize paid status:
   IF NEW.status = 'paid' THEN
     NEW.is_paid := true;
+    NEW.payment_status := 'paid';
     IF NEW.paid_at IS NULL THEN
       NEW.paid_at := now();
     END IF;
   END IF;
 
-  -- If is_paid is toggled to true, record timestamp
-  IF NEW.is_paid IS TRUE AND (OLD IS NULL OR OLD.is_paid IS NOT TRUE) AND NEW.paid_at IS NULL THEN
-    NEW.paid_at := now();
+  -- If is_paid is toggled to true, synchronize payment_status & timestamp
+  IF NEW.is_paid IS TRUE THEN
+    NEW.payment_status := 'paid';
+    IF (OLD IS NULL OR OLD.is_paid IS NOT TRUE) AND NEW.paid_at IS NULL THEN
+      NEW.paid_at := now();
+    END IF;
   END IF;
 
   RETURN NEW;
@@ -72,6 +77,7 @@ BEGIN
 
   UPDATE public.orders
   SET is_paid = true,
+      payment_status = 'paid',
       paid_at = now(),
       payment_method = p_payment_method,
       status = CASE WHEN status = 'pending' OR status = 'not paid' THEN 'processing' ELSE status END

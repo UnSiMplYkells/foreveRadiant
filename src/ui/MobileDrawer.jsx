@@ -9,7 +9,6 @@ import {
   FaSun,
   FaSignOutAlt,
   FaShieldAlt,
-  FaStore,
   FaInfoCircle,
 } from "react-icons/fa";
 import { IoCart } from "react-icons/io5";
@@ -403,7 +402,9 @@ export default function MobileDrawer({
                   <IoCart />
                   <span>My Cart</span>
                 </div>
-                <span className="badge">{cartItems.length} items</span>
+                <span className="badge">
+                  {cartItems.length} {cartItems.length === 1 ? "item" : "items"}
+                </span>
               </NavItemLink>
             </SectionBlock>
           )}
@@ -448,21 +449,12 @@ export default function MobileDrawer({
 
                 {/* Admin Mode Profile Link */}
                 {isOnAdmin && (
-                  <>
-                    <NavItemLink to="/admin/profile" onClick={onClose}>
-                      <div className="left-group">
-                        <FaShieldAlt />
-                        <span>Admin Profile</span>
-                      </div>
-                    </NavItemLink>
-
-                    <NavItemLink to="/home" onClick={onClose}>
-                      <div className="left-group">
-                        <FaStore />
-                        <span>View Storefront</span>
-                      </div>
-                    </NavItemLink>
-                  </>
+                  <NavItemLink to="/admin/profile" onClick={onClose}>
+                    <div className="left-group">
+                      <FaShieldAlt />
+                      <span>Admin Profile</span>
+                    </div>
+                  </NavItemLink>
                 )}
 
                 {/* If Admin browsing Storefront, link to Admin Portal */}

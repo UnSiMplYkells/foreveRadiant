@@ -18,9 +18,12 @@ DECLARE
   v_functions_url text;
   v_anon_key text;
 BEGIN
-  -- Only trigger when status transitions to 'paid'
-  IF (TG_OP = 'INSERT' AND NEW.status = 'paid') OR 
-     (TG_OP = 'UPDATE' AND (OLD.status IS DISTINCT FROM 'paid') AND NEW.status = 'paid') THEN
+  -- Only trigger when payment transitions to paid (decoupled is_paid or legacy status = 'paid')
+  IF (TG_OP = 'INSERT' AND (NEW.is_paid = true OR NEW.status = 'paid')) OR 
+     (TG_OP = 'UPDATE' AND (
+       ((OLD.is_paid IS DISTINCT FROM true) AND NEW.is_paid = true) OR
+       ((OLD.status IS DISTINCT FROM 'paid') AND NEW.status = 'paid')
+     )) THEN
 
     -- Aggregate order items for the receipt
     SELECT COALESCE(

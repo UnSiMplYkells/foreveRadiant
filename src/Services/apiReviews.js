@@ -9,7 +9,7 @@ export async function fetchProductReviews(productId) {
 
   const { data, error } = await supabase
     .from("reviews")
-    .select("*")
+    .select("id, product_id, user_id, rating, title, review, user_name, is_verified_buyer, created_at, updated_at")
     .eq("product_id", productId)
     .order("created_at", { ascending: false });
 
@@ -20,6 +20,8 @@ export async function fetchProductReviews(productId) {
 
   return data || [];
 }
+
+let purchaseRpcUnavailable = false;
 
 /**
  * Verify whether a customer has purchased a specific product
@@ -33,21 +35,30 @@ export async function checkUserHasPurchased(userId, productId) {
 
   const numProductId = Number(productId);
 
-  try {
-    // 1. Try server RPC function first (authoritative database check)
-    const { data: rpcResult, error: rpcError } = await supabase.rpc(
-      "has_user_purchased_product",
-      {
-        p_user_id: userId,
-        p_product_id: numProductId,
-      }
-    );
+  if (!purchaseRpcUnavailable) {
+    try {
+      // 1. Try server RPC function first (authoritative database check)
+      const { data: rpcResult, error: rpcError } = await supabase.rpc(
+        "has_user_purchased_product",
+        {
+          p_user_id: userId,
+          p_product_id: numProductId,
+        }
+      );
 
-    if (!rpcError && typeof rpcResult === "boolean") {
-      return rpcResult;
+      if (!rpcError && typeof rpcResult === "boolean") {
+        return rpcResult;
+      }
+
+      if (rpcError) {
+        const msg = String(rpcError.message || "").toLowerCase();
+        if (rpcError.code === "PGRST202" || rpcError.code === "42883" || msg.includes("could not find the function")) {
+          purchaseRpcUnavailable = true;
+        }
+      }
+    } catch (err) {
+      console.warn("RPC check fallback to query:", err?.message);
     }
-  } catch (err) {
-    console.warn("RPC check fallback to query:", err?.message);
   }
 
   // 2. Direct client query fallback: fetch user's orders and check order items
@@ -90,7 +101,6 @@ export async function addReview({
   title,
   review,
   userName = "Verified Customer",
-  userEmail = null,
   userId = null,
   isAdmin = false,
 }) {
@@ -115,7 +125,6 @@ export async function addReview({
     title: title ? title.trim() : null,
     review: review.trim(),
     user_name: userName ? userName.trim() : "Verified Customer",
-    user_email: userEmail ? userEmail.trim() : null,
     user_id: userId,
     is_verified_buyer: true,
   };

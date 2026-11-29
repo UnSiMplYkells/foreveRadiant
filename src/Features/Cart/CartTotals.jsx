@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { applyPromo, clearPromo, updateTotalAmount } from "../../store";
 import { validatePromoCode } from "../../Services/apiPromos";
+import { formatNaira, getDiscountedPrice, resolveCartItemBasePrice } from "../../utils/pricing";
 
 export default function CartTotal() {
   const location = useLocation();
@@ -19,13 +20,13 @@ export default function CartTotal() {
   const [promoInput, setPromoInput] = useState("");
   const [isApplyingPromo, setIsApplyingPromo] = useState(false);
 
-  const checkedCartItems = cartItems?.filter((item) =>
-    checkedItems.includes(item.id)
-  );
+  const checkedCartItems =
+    cartItems?.filter((item) => checkedItems.includes(item.id)) || [];
 
   const subtotal =
-    checkedCartItems?.reduce((acc, item) => {
-      const itemPrice = Number(item.size_price) || Number(item.products?.price) || 0;
+    checkedCartItems.reduce((acc, item) => {
+      const rawPrice = resolveCartItemBasePrice(item);
+      const itemPrice = getDiscountedPrice(rawPrice, item.products?.discount);
       return acc + itemPrice * item.quantity;
     }, 0) || 0;
 
@@ -38,7 +39,7 @@ export default function CartTotal() {
     dispatch(updateTotalAmount(total));
   }, [total, dispatch]);
 
-  if (checkedItems.length === 0) return null;
+  if (!cartItems?.length || checkedCartItems.length === 0) return null;
 
   async function handleApplyPromo(e) {
     e.preventDefault();
@@ -50,6 +51,12 @@ export default function CartTotal() {
     setIsApplyingPromo(true);
     try {
       const result = await validatePromoCode(cleaned);
+      // Guard: reject promo that would zero out the cart total
+      const prospectiveDiscount = Math.round(((subtotal * result.discountPercent) / 100) * 100) / 100;
+      const prospectiveTotal = Math.max(0, subtotal - prospectiveDiscount);
+      if (prospectiveTotal <= 0) {
+        return toast.error("This promo cannot be applied — it would make your order total ₦0. Maximum discount is 99%.");
+      }
       dispatch(applyPromo(result));
       setPromoInput("");
       toast.success(result.message || `${result.code} applied!`);
@@ -112,14 +119,14 @@ export default function CartTotal() {
       <div>
         <SubHeading>
           <p>Subtotal</p>
-          <p>₦{subtotal.toFixed(2)}</p>
+          <p>{formatNaira(subtotal, { decimals: 2 })}</p>
         </SubHeading>
         {appliedPromo && discountAmount > 0 && (
           <SubHeading $discount>
             <p>
               Discount ({appliedPromo.code} · {appliedPromo.discountPercent}%)
             </p>
-            <p>-₦{discountAmount.toFixed(2)}</p>
+            <p>-{formatNaira(discountAmount, { decimals: 2 })}</p>
           </SubHeading>
         )}
         <SubHeading>
@@ -128,7 +135,7 @@ export default function CartTotal() {
         </SubHeading>
         <SubHeading $total>
           <p>Total</p>
-          <p>₦{Number(totalAmount ?? total).toFixed(2)}</p>
+          <p>{formatNaira(totalAmount ?? total, { decimals: 2 })}</p>
         </SubHeading>
       </div>
 

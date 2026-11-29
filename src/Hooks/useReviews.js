@@ -62,7 +62,7 @@ export function useProductReviews(productId) {
   const totalReviews = reviews.length;
   const averageRating = totalReviews > 0
     ? (reviews.reduce((acc, curr) => acc + (curr.rating || 5), 0) / totalReviews).toFixed(1)
-    : "5.0";
+    : null;
 
   const ratingCounts = {
     5: reviews.filter((r) => r.rating === 5).length,
@@ -91,7 +91,7 @@ export function useCreateReview(productId) {
   const queryClient = useQueryClient();
   const numericId = Number(productId);
 
-  const { mutate: submitReview, isLoading: isSubmitting } = useMutation({
+  const { mutate: submitReview, isPending: isSubmitting } = useMutation({
     mutationFn: (newReview) => addReview({ ...newReview, productId: numericId }),
     onSuccess: () => {
       toast.success("Thank you! Your review has been published.");
@@ -113,7 +113,7 @@ export function useDeleteReview(productId) {
   const queryClient = useQueryClient();
   const numericId = Number(productId);
 
-  const { mutate: removeReview, isLoading: isDeleting } = useMutation({
+  const { mutate: removeReview, isPending: isDeleting } = useMutation({
     mutationFn: (reviewId) => deleteReview(reviewId),
     onSuccess: () => {
       toast.success("Review deleted successfully");

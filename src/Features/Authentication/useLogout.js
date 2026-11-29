@@ -10,8 +10,11 @@ export function useLogout(){
   const {mutate: logout, isPending: isLoading} = useMutation({
     mutationFn: logoutApi,
     onSuccess: () => {
-      queryClient.invalidateQueries()
-      navigate("/login", {replace: true})
+      navigate("/login", { replace: true });
+      queueMicrotask(() => {
+        queryClient.setQueryData(["user"], null);
+        queryClient.invalidateQueries();
+      });
       toast.success("Successfully Logged out!");
     }
   })

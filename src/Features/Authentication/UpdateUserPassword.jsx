@@ -176,11 +176,7 @@ export default function UpdateUserPassword() {
       return;
     }
 
-    await toast.promise(updateUser({ password: newPassword }), {
-      loading: "Securing account with new password...",
-      success: "Password updated successfully!",
-      error: "Failed to update password. Please try again.",
-    });
+    await updateUser({ password: newPassword });
 
     reset();
     setNewPasswordVal("");

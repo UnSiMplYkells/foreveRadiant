@@ -2,10 +2,13 @@ import { useSelector } from "react-redux"
 import { useCartItem } from "../Cart/useCartItems"
 import styled, { css } from "styled-components";
 import CartTotal from "../Cart/CartTotals";
+import { formatNaira, formatSizeLabel, getDiscountedPrice, resolveCartItemBasePrice } from "../../utils/pricing";
 
 export default function OrderSummary() {
-  const { cartItems } = useCartItem();
+  const { cartItems, isLoading } = useCartItem();
   const checkedItems = useSelector((state) => state.cart.checkedItems);
+
+  if (isLoading) return null;
 
   const checkedCartItems = cartItems?.filter((item) => 
     checkedItems.includes(item.id)
@@ -31,13 +34,23 @@ export default function OrderSummary() {
           <tbody>
             {checkedCartItems.map((item) => {
               const { id, products, quantity, size } = item;
+              const rawPrice = resolveCartItemBasePrice(item);
+              const discountPct = Number(products?.discount ?? 0);
+              const unitPrice = getDiscountedPrice(rawPrice, discountPct);
               
               return (
                 <TableRow key={id}>
                   <TableCell $name>{products.name}</TableCell>
                   <TableCell $quantity>{quantity}</TableCell>
-                  <TableCell>{size ? (String(size).endsWith("ml") || String(size).endsWith("g") ? size : `${size}ml`) : "-"}</TableCell>
-                  <TableCell>₦{(Number(item.size_price) || Number(products.price))?.toLocaleString()}</TableCell>
+                  <TableCell>{formatSizeLabel(size, "-")}</TableCell>
+                  <TableCell>
+                    {discountPct > 0 && (
+                      <span style={{ textDecoration: "line-through", color: "#9ca3af", fontSize: "0.85em", marginRight: "6px" }}>
+                        {formatNaira(rawPrice)}
+                      </span>
+                    )}
+                    {formatNaira(unitPrice)}
+                  </TableCell>
                 </TableRow>
               );
             })}

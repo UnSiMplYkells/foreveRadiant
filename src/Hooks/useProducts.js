@@ -28,8 +28,9 @@ export function useProducts({ page = 1, limit = 12, category = "All", search = "
 
   const { products = [], count = 0, totalPages = 1 } = data || {};
 
-  // Prefetch adjacent pages for instantaneous pagination UX
+  // Prefetch adjacent pages for instantaneous pagination UX (skip while showing stale placeholderData)
   useEffect(() => {
+    if (isPlaceholderData) return;
     if (page < totalPages) {
       queryClient.prefetchQuery({
         queryKey: ["products", { page: page + 1, limit, category, search }],
@@ -42,7 +43,7 @@ export function useProducts({ page = 1, limit = 12, category = "All", search = "
         queryFn: () => getProducts({ page: page - 1, limit, category, search }),
       });
     }
-  }, [page, totalPages, limit, category, search, queryClient]);
+  }, [page, totalPages, limit, category, search, isPlaceholderData, queryClient]);
 
   return {
     products,

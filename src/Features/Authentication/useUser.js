@@ -18,7 +18,7 @@ export function useUser() {
     staleTime: 5 * 60 * 1000,
   });
 
-  const role = user?.user_metadata?.role || userRole;
+  const role = userRole;
   const isAdmin = role === "admin";
 
   return {

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import styled, { keyframes, css } from "styled-components";
 import { useNavigate } from "react-router-dom";
+import toast from "react-hot-toast";
 import Price from '../ui/Price';
 import Button from "../ui/Button";
 import QuantityCounter from '../ui/QuantityCounter';
@@ -9,6 +10,7 @@ import { useUser } from "../Features/Authentication/useUser";
 import { useAddToCart } from "../Features/Cart/useAddToCart";
 import { useAddToCart2 } from "../Features/Cart/useAddToCart";
 import MiniLoader from "../ui/MiniLoader";
+import { normalizeProductSizes } from "../utils/pricing";
 
 export default function CartModal({ isVisible, onClose, selectedProduct, productId, initialSelectedVolume, initialSelectedPrice }) {
   const [selectedVolume, setSelectedVolume] = useState("");
@@ -31,82 +33,95 @@ export default function CartModal({ isVisible, onClose, selectedProduct, product
     return () => document.body.classList.remove("no-scroll");
   }, [isVisible]);
 
+  useEffect(() => {
+    if (!isVisible) return;
+    function handleKeyDown(e) {
+      if (e.key === "Escape") onClose?.();
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isVisible, onClose]);
+
   const {
     name,
     price = 0,
     image_url: images = [],
     discount = 0,
     size,
-    available
+    available = 0,
   } = selectedProduct || {};
 
-  const normalizedSizes = React.useMemo(() => {
-    let raw = size;
-    if (typeof raw === "string") {
-      try {
-        raw = JSON.parse(raw);
-      } catch {
-        raw = [raw];
-      }
-    }
-    if (!Array.isArray(raw)) raw = raw ? [raw] : [];
-
-    return raw.map((item) => {
-      if (typeof item === "object" && item !== null && item.size) {
-        return {
-          size: String(item.size),
-          price: Number(item.price) || Number(price) || 5000,
-        };
-      }
-      const label = String(item).includes("ml") || String(item).includes("g") ? String(item) : `${item}ml`;
-      return {
-        size: label,
-        price: Number(price) || 5000,
-      };
-    });
-  }, [size, price]);
+  const normalizedSizes = React.useMemo(
+    () => normalizeProductSizes(size, price),
+    [size, price]
+  );
 
   useEffect(() => {
     if (isVisible) {
+      setQuantity(1);
       if (initialSelectedVolume) {
         setSelectedVolume(initialSelectedVolume);
         setSelectedPrice(initialSelectedPrice || price);
       } else if (normalizedSizes.length > 0) {
         setSelectedVolume(normalizedSizes[0].size);
         setSelectedPrice(normalizedSizes[0].price);
+      } else {
+        setSelectedVolume("");
+        setSelectedPrice(price);
       }
     }
   }, [isVisible, initialSelectedVolume, initialSelectedPrice, normalizedSizes, price]);
 
   const activePrice = selectedPrice || price;
+  const isOutOfStock = Number(available) <= 0;
 
   function onAddToCart(){
-    if (!selectedVolume){ 
-      setShowVolumeError(true);  
-      return; 
+    if (!userId) {
+      toast.error("Please sign in to add items to your cart");
+      onClose();
+      navigate("/login");
+      return;
+    }
+    if (isOutOfStock) {
+      toast.error("This formula is currently out of stock");
+      return;
+    }
+    if (normalizedSizes.length > 0 && !selectedVolume) {
+      setShowVolumeError(true);
+      return;
     }
     addToCart(
-      { productId, userId, quantity, selectedVolume, selectedPrice: activePrice },
+      { productId, userId, quantity, selectedVolume: selectedVolume || "Standard" },
       { onSettled: () => onClose() }
     );
     setShowVolumeError(false);
   }
 
   function onBuyNow(){
-    if (!selectedVolume) {
-      setShowVolumeError(true); 
+    if (!userId) {
+      toast.error("Please sign in to continue");
+      onClose();
+      navigate("/login");
+      return;
+    }
+    if (isOutOfStock) {
+      toast.error("This formula is currently out of stock");
+      return;
+    }
+    if (normalizedSizes.length > 0 && !selectedVolume) {
+      setShowVolumeError(true);
       return;
     }
     addToCart2(
-      { productId, userId, quantity, selectedVolume, selectedPrice: activePrice },
+      { productId, userId, quantity, selectedVolume: selectedVolume || "Standard" },
       { onSuccess: () => navigate("/cart") }
     );
   }
 
   return (
     <>
-    <ModalBackdrop isVisible={isVisible}>
-      <ModalContainer>
+    <ModalBackdrop $isVisible={isVisible}>
+      <ModalContainer $isVisible={isVisible}>
         <ModalBody>
           <CloseButton onClick={onClose} />
           <Img src={images[0] || images[1]} alt={name} />
@@ -116,18 +131,20 @@ export default function CartModal({ isVisible, onClose, selectedProduct, product
                 <Price price={activePrice} discount={discount} />
                 <div>
                 <h3 style={{ fontSize: "1rem", margin: "10px 0 6px" }}>Select Size & Variant</h3>
-                  <VolumeOptionsContainer isATCart={isATCart}>
+                  <VolumeOptionsContainer $isATCart={isATCart}>
                     {normalizedSizes.length > 0 &&
                       normalizedSizes.map((variant, i) => (
                         <VolumeOption
                           key={i}
+                          type="button"
+                          aria-pressed={selectedVolume === variant.size}
                           className={selectedVolume === variant.size ? 'selected' : ''}
                           onClick={() => {
                             setSelectedVolume(variant.size);
                             setSelectedPrice(variant.price);
                             setShowVolumeError(false);
                           }}
-                          isATCart={isATCart}
+                          $isATCart={isATCart}
                         >
                           <span style={{ fontWeight: 600 }}>{variant.size}</span>
                           {variant.price && (
@@ -147,8 +164,8 @@ export default function CartModal({ isVisible, onClose, selectedProduct, product
                 </div>
             </Middle>
             <Lower>
-                <Button size="large" variation="cart" onClick={onAddToCart} disabled={isATCart || isATCart2}>{ isATCart ? <MiniLoader /> : "ADD TO CART"}</Button>
-                <Button size="large" variation="danger" onClick={onBuyNow} disabled={isATCart2 || isATCart}>{ isATCart2 ? <MiniLoader /> : "BUY NOW"}</Button>
+                <Button size="large" variation="cart" onClick={onAddToCart} disabled={isOutOfStock || isATCart || isATCart2}>{ isOutOfStock ? "OUT OF STOCK" : isATCart ? <MiniLoader /> : "ADD TO CART"}</Button>
+                <Button size="large" variation="danger" onClick={onBuyNow} disabled={isOutOfStock || isATCart2 || isATCart}>{ isATCart2 ? <MiniLoader /> : "BUY NOW"}</Button>
             </Lower>
           </ModalContent>
         </ModalBody>
@@ -159,7 +176,7 @@ export default function CartModal({ isVisible, onClose, selectedProduct, product
 }
 
 const ModalBackdrop = styled.div`
-  display: ${({ isVisible }) => (isVisible ? "block" : "none")};
+  display: ${({ $isVisible }) => ($isVisible ? "block" : "none")};
   position: fixed;
   top: 0;
   left: 0;
@@ -191,10 +208,8 @@ const ModalContainer = styled.div`
   flex-direction: column;
 
   transform: translateY(100%);
-  animation: ${({ isVisible }) =>
-    isVisible || 
-      css`${slideUp} .5s ease forwards
-  `};
+  animation: ${({ $isVisible }) =>
+    $isVisible ? css`${slideUp} .5s ease forwards` : "none"};
 
   @media (width < 400px) and (height < 700px) {
     height: 96%;
@@ -271,21 +286,23 @@ const VolumeOptionsContainer = styled.div`
   gap: 10px;
   padding: 5px 0 10px;
 
-  cursor: ${({ isATCart }) => (isATCart ? "not-allowed" : "pointer")};
+  cursor: ${({ $isATCart }) => ($isATCart ? "not-allowed" : "pointer")};
 `;
 
-const VolumeOption = styled.div`
+const VolumeOption = styled.button`
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 2px;
   padding: 8px 14px;
+  font: inherit;
+  color: inherit;
   border-radius: 6px;
   border: 2px solid rgb(222, 224, 225);
-  background-color: ${({ isATCart }) => (isATCart ? "rgba(116, 116, 116, 0.2)" : "var(--color-grey-50, #f9fafb)" )};
+  background-color: ${({ $isATCart }) => ($isATCart ? "rgba(116, 116, 116, 0.2)" : "var(--color-grey-50, #f9fafb)" )};
   cursor: pointer;
-  pointer-events: ${({ isATCart }) => (isATCart ? "none" : "auto")};
+  pointer-events: ${({ $isATCart }) => ($isATCart ? "none" : "auto")};
   transition: all 0.2s ease;
   min-width: 70px;
 

@@ -25,6 +25,7 @@ import {
 } from "react-icons/fa";
 import { useAdminKPIs, useSalesTrends } from "../../Hooks/useAdminReporting";
 import MiniLoader from "../../ui/MiniLoader";
+import { isOrderPaid, shortOrderRef } from "../../utils/pricing";
 
 const ReportingWrapper = styled.div`
   display: flex;
@@ -270,9 +271,10 @@ const CATEGORY_COLORS = {
 export default function AdminReporting({ orders = [], products = [] }) {
   const [showOrdersMetric, setShowOrdersMetric] = useState(true);
 
-  // Task 2 & Task 3: Load real data from Supabase RPCs
   const { kpis, isLoading: isKpisLoading } = useAdminKPIs();
   const { salesTrends, isLoading: isTrendsLoading } = useSalesTrends();
+
+  const paidOrders = useMemo(() => orders.filter(isOrderPaid), [orders]);
 
   // Inventory stats from loaded products
   const totalInventoryUnits = useMemo(() => {
@@ -285,7 +287,10 @@ export default function AdminReporting({ orders = [], products = [] }) {
 
   // Transform salesTrends for Recharts LineChart
   const chartData = useMemo(() => {
-    if (salesTrends && salesTrends.length > 0) {
+    const hasUnpaidMismatch =
+      Number(kpis?.total_orders || 0) > paidOrders.length;
+
+    if (salesTrends && salesTrends.length > 0 && !hasUnpaidMismatch) {
       return salesTrends.map((d) => ({
         date: d.formatted_date || d.sale_date,
         fullDate: d.sale_date,
@@ -294,9 +299,9 @@ export default function AdminReporting({ orders = [], products = [] }) {
       }));
     }
 
-    // Fallback if RPC returns empty
+    // Paid-only daily aggregation fallback
     const dailyMap = {};
-    orders.forEach((ord) => {
+    paidOrders.forEach((ord) => {
       const d = ord.created_at
         ? new Date(ord.created_at).toLocaleDateString("en-US", {
             month: "short",
@@ -308,9 +313,9 @@ export default function AdminReporting({ orders = [], products = [] }) {
       dailyMap[d].orders += 1;
     });
     return Object.values(dailyMap);
-  }, [salesTrends, orders]);
+  }, [salesTrends, paidOrders, kpis]);
 
-  // Category Breakdown for PieChart
+  // Category Breakdown for PieChart (settled/paid orders only)
   const categoryData = useMemo(() => {
     const catMap = {
       skincare: 0,
@@ -320,7 +325,7 @@ export default function AdminReporting({ orders = [], products = [] }) {
       fragrance: 0,
     };
 
-    orders.forEach((ord) => {
+    paidOrders.forEach((ord) => {
       if (Array.isArray(ord.order_items)) {
         ord.order_items.forEach((item) => {
           const prod = products.find((p) => Number(p.id) === Number(item.product_id));
@@ -343,13 +348,13 @@ export default function AdminReporting({ orders = [], products = [] }) {
       value,
       color: CATEGORY_COLORS[category] || CATEGORY_COLORS.other,
     }));
-  }, [orders, products]);
+  }, [paidOrders, products]);
 
-  // Top 5 Best-Selling Products by Revenue for BarChart
+  // Top 5 Best-Selling Products by Revenue for BarChart (paid orders only)
   const topProductsData = useMemo(() => {
     const prodMap = {};
 
-    orders.forEach((ord) => {
+    paidOrders.forEach((ord) => {
       if (Array.isArray(ord.order_items)) {
         ord.order_items.forEach((item) => {
           const pid = item.product_id;
@@ -375,27 +380,42 @@ export default function AdminReporting({ orders = [], products = [] }) {
     return Object.values(prodMap)
       .sort((a, b) => b.revenue - a.revenue)
       .slice(0, 5);
-  }, [orders, products]);
+  }, [paidOrders, products]);
 
-  // Recent 6 Orders
+  // Recent 6 Settled (Paid) Orders
   const recentOrders = useMemo(() => {
-    return [...orders]
+    return [...paidOrders]
       .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
       .slice(0, 6);
-  }, [orders]);
+  }, [paidOrders]);
 
-  // Resolved KPI numbers from RPC
-  const revenue30Days = Number(kpis?.total_revenue) || 0;
-  const orders30Days = Number(kpis?.total_orders) || 0;
-  const aov30Days = Number(kpis?.average_order_value) || 0;
+  // Resolved 30-day paid KPI numbers (preferring paid-only client check if remote RPC still counts unpaid)
+  const paid30Stats = useMemo(() => {
+    const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    const recentPaid = paidOrders.filter(
+      (o) => !o.created_at || new Date(o.created_at).getTime() >= cutoff
+    );
+    const rev = recentPaid.reduce((s, o) => s + (Number(o.total_price) || 0), 0);
+    const cnt = recentPaid.length;
+    return {
+      revenue: rev,
+      orders: cnt,
+      aov: cnt > 0 ? Math.round((rev / cnt) * 100) / 100 : 0,
+    };
+  }, [paidOrders]);
+
+  const usePaidClientFallback = Number(kpis?.total_orders || 0) > paidOrders.length;
+  const revenue30Days = usePaidClientFallback ? paid30Stats.revenue : Number(kpis?.total_revenue) || 0;
+  const orders30Days = usePaidClientFallback ? paid30Stats.orders : Number(kpis?.total_orders) || 0;
+  const aov30Days = usePaidClientFallback ? paid30Stats.aov : Number(kpis?.average_order_value) || 0;
 
   return (
     <ReportingWrapper>
-      {/* TASK 3: TOP ROW OF STYLED KPI CARDS FROM get_admin_kpis() */}
+      {/* TOP ROW OF KPI CARDS */}
       <KpiGrid>
         <KpiCard $color="#15803d" $bg="#dcfce7" $accent="#15803d">
           <div className="header">
-            <span>30-Day Total Revenue</span>
+            <span>30-Day Paid Revenue</span>
             <div className="icon-box">
               <FaMoneyBillWave />
             </div>
@@ -403,14 +423,12 @@ export default function AdminReporting({ orders = [], products = [] }) {
           <div className="value">
             {isKpisLoading ? <MiniLoader /> : `₦${revenue30Days.toLocaleString()}`}
           </div>
-          <div className="sub">
-            <span className="rpc-tag">RPC: get_admin_kpis</span> Last 30 days
-          </div>
+          <div className="sub">Settled revenue (last 30 days)</div>
         </KpiCard>
 
         <KpiCard $color="#7c2d12" $bg="#fee2e2" $accent="#7c2d12">
           <div className="header">
-            <span>30-Day Total Orders</span>
+            <span>30-Day Paid Orders</span>
             <div className="icon-box">
               <FaShoppingBag />
             </div>
@@ -418,9 +436,7 @@ export default function AdminReporting({ orders = [], products = [] }) {
           <div className="value">
             {isKpisLoading ? <MiniLoader /> : orders30Days.toLocaleString()}
           </div>
-          <div className="sub">
-            <span className="rpc-tag">RPC: get_admin_kpis</span> Processed orders
-          </div>
+          <div className="sub">Confirmed &amp; paid orders</div>
         </KpiCard>
 
         <KpiCard $color="#0284c7" $bg="#e0f2fe" $accent="#0284c7">
@@ -433,9 +449,7 @@ export default function AdminReporting({ orders = [], products = [] }) {
           <div className="value">
             {isKpisLoading ? <MiniLoader /> : `₦${aov30Days.toLocaleString()}`}
           </div>
-          <div className="sub">
-            <span className="rpc-tag">RPC: get_admin_kpis</span> 30-day average
-          </div>
+          <div className="sub">30-day settled average</div>
         </KpiCard>
 
         <KpiCard $color="#b45309" $bg="#fef3c7" $accent="#b45309">
@@ -474,7 +488,7 @@ export default function AdminReporting({ orders = [], products = [] }) {
             <h3 style={{ display: "flex", alignItems: "center", gap: "8px" }}>
               <FaChartLine style={{ color: "#7c2d12" }} /> 30-Day Revenue & Sales Trends
             </h3>
-            <p>Interactive timeline powered directly by Supabase RPC <code>get_sales_trends()</code></p>
+            <p>Daily settled revenue and order volume over the past 30 days</p>
           </div>
           <div className="controls">
             <span className="badge">Daily Breakdown (Past 30 Days)</span>
@@ -675,35 +689,43 @@ export default function AdminReporting({ orders = [], products = [] }) {
             </tr>
           </thead>
           <tbody>
-            {recentOrders.map((ord) => {
-              const statusClass = (ord.status || "pending").toLowerCase();
-              return (
-                <tr key={ord.id || ord.order_id}>
-                  <td>
-                    <code style={{ fontSize: "0.8rem", color: "#7c2d12" }}>
-                      {ord.order_id?.slice(0, 16)}...
-                    </code>
-                  </td>
-                  <td>
-                    <strong>{ord.full_name || "Valued Customer"}</strong>
-                    <div style={{ fontSize: "0.78rem", color: "#6b7280" }}>{ord.email}</div>
-                  </td>
-                  <td>
-                    <div>{ord.shipping_address || "Default Address"}</div>
-                    <span style={{ fontSize: "0.78rem", color: "#6b7280" }}>{ord.contact}</span>
-                  </td>
-                  <td>
-                    <strong>₦{Number(ord.total_price || 0).toLocaleString()}</strong>
-                  </td>
-                  <td>
-                    <span className={`status-pill ${statusClass}`}>{ord.status || "Pending"}</span>
-                  </td>
-                  <td style={{ fontSize: "0.82rem", color: "#6b7280" }}>
-                    {ord.created_at ? new Date(ord.created_at).toLocaleDateString() : "Recent"}
-                  </td>
-                </tr>
-              );
-            })}
+            {recentOrders.length === 0 ? (
+              <tr>
+                <td colSpan={6} style={{ textAlign: "center", color: "#6b7280", padding: "24px" }}>
+                  No settled transactions recorded yet.
+                </td>
+              </tr>
+            ) : (
+              recentOrders.map((ord) => {
+                const statusClass = (ord.status || "paid").toLowerCase();
+                return (
+                  <tr key={ord.id || ord.order_id}>
+                    <td>
+                      <code style={{ fontSize: "0.8rem", color: "#7c2d12", fontWeight: 600 }} title={ord.order_id}>
+                        {shortOrderRef(ord.order_id, ord.created_at)}
+                      </code>
+                    </td>
+                    <td>
+                      <strong>{ord.full_name || "Valued Customer"}</strong>
+                      <div style={{ fontSize: "0.78rem", color: "#6b7280" }}>{ord.email}</div>
+                    </td>
+                    <td>
+                      <div>{ord.shipping_address || "Default Address"}</div>
+                      <span style={{ fontSize: "0.78rem", color: "#6b7280" }}>{ord.contact}</span>
+                    </td>
+                    <td>
+                      <strong>₦{Number(ord.total_price || 0).toLocaleString()}</strong>
+                    </td>
+                    <td>
+                      <span className={`status-pill ${statusClass}`}>{ord.status || "Paid"}</span>
+                    </td>
+                    <td style={{ fontSize: "0.82rem", color: "#6b7280" }}>
+                      {ord.created_at ? new Date(ord.created_at).toLocaleDateString() : "Recent"}
+                    </td>
+                  </tr>
+                );
+              })
+            )}
           </tbody>
         </table>
       </TableCard>

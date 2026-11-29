@@ -1,6 +1,8 @@
-import supabase from '../../Services/supabase';
+import { useState } from 'react';
 import styled from 'styled-components';
 import { useCartItem } from './useCartItems';
+import { useUser } from '../Authentication/useUser';
+import { deleteMultipleCartItems } from '../../Services/apiCart';
 import { useDispatch, useSelector } from 'react-redux';
 import { checkAllItems, clearCheckedItems } from '../../store';
 import { useQueryClient } from '@tanstack/react-query';
@@ -37,24 +39,39 @@ const Input = styled.input`
   } 
 `
 
-const SelectAll = styled.p`
+const SelectAllLabel = styled.label`
   cursor: pointer;
 `
 
-const DeleteSelected = styled.p`
+const DeleteSelected = styled.button`
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
   cursor: pointer;
 
   &:hover{
     text-decoration: underline;
     color: blue;
   }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
 `
 
 export default  function CartHeading(){
+  const { user } = useUser();
   const { cartItems } = useCartItem();
   const queryClient = useQueryClient();
   const checkedItems = useSelector(state => state.cart.checkedItems)
   const dispatch = useDispatch()
+  const [isDeletingSelected, setIsDeletingSelected] = useState(false);
+
+  const cartItemIds = new Set((cartItems || []).map((item) => item.id));
+  const activeCheckedIds = checkedItems.filter((id) => cartItemIds.has(id));
 
   function handleSelectAll(e) {
     if(e.target.checked) {
@@ -66,18 +83,18 @@ export default  function CartHeading(){
   };
 
   async function handleDeleteAll() {
-    if(checkedItems.length === 0) return
-    
-    const { error } = await supabase
-      .from('cart')
-      .delete()
-      .in('id', checkedItems)
-      
-      if(error) throw error
-
-    dispatch(clearCheckedItems())
-    queryClient.invalidateQueries(['cart'])
-    toast.success('Selected items deleted')
+    if (activeCheckedIds.length === 0 || isDeletingSelected || !user?.id) return;
+    setIsDeletingSelected(true);
+    try {
+      await deleteMultipleCartItems(user.id, activeCheckedIds);
+      dispatch(clearCheckedItems());
+      queryClient.invalidateQueries({ queryKey: ['cart'] });
+      toast.success('Selected items deleted');
+    } catch (error) {
+      toast.error(error?.message || 'Failed to delete selected items');
+    } finally {
+      setIsDeletingSelected(false);
+    }
   };
 
   return(
@@ -88,17 +105,18 @@ export default  function CartHeading(){
           <>
             <Input
               type="checkbox"
-              checked={cartItems?.length > 0 && checkedItems.length === cartItems?.length}
+              id="select-all-cart"
+              checked={cartItems?.length > 0 && activeCheckedIds.length === cartItems?.length}
               onChange={handleSelectAll}
             />
-            <SelectAll onClick={handleSelectAll}>Select all items</SelectAll>
+            <SelectAllLabel htmlFor="select-all-cart">Select all items</SelectAllLabel>
           </>
         }
-        { checkedItems?.length < 2 ? null : (
+        { activeCheckedIds?.length < 2 ? null : (
           <>
             <p>|</p>
-            <DeleteSelected onClick={handleDeleteAll} disabled={checkedItems.length === 0}>
-              Delete Selected ({checkedItems.length})
+            <DeleteSelected type="button" onClick={handleDeleteAll} disabled={isDeletingSelected || activeCheckedIds.length === 0}>
+              {isDeletingSelected ? 'Deleting...' : `Delete Selected (${activeCheckedIds.length})`}
             </DeleteSelected>
           </>
         )}

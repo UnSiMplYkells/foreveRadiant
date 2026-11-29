@@ -33,6 +33,15 @@ export async function getProducts({ page = 1, limit = 12, category = "All", sear
   const { data, error, count } = await query;
 
   if (error) {
+    // Handle HTTP 416 Range Not Satisfiable gracefully when page offset exceeds filtered results
+    if (error.code === "PGRST103") {
+      return {
+        products: [],
+        count: 0,
+        totalPages: 1,
+        currentPage: 1,
+      };
+    }
     console.error("Error loading products:", error);
     throw new Error(`Products could not be loaded: ${error.message}`);
   }

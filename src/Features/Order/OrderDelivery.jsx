@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useUserDetailed } from "../../Hooks/useUserProfile";
 import { useUser } from "../Authentication/useUser";
 import { useSelector, useDispatch } from "react-redux";
@@ -8,12 +8,10 @@ import { useNavigate } from "react-router-dom";
 import Button from "../../ui/Button";
 import toast from "react-hot-toast";
 import MiniLoader from "../../ui/MiniLoader";
-import { createOrderItems } from "../../Services/apiOrder";
-import { redeemPromoCode, validatePromoCode } from "../../Services/apiPromos";
+import { validatePromoCode } from "../../Services/apiPromos";
 import { clearCheckedItems, clearPromo } from "../../store";
-import { v4 as uuidv4 } from 'uuid';
-import { useDeleteMultipleCartItem } from "./useDeleteMultipleCartItem";
 import { checkoutSchema } from "../../Validation/schemas";
+import { getDiscountedPrice, resolveCartItemBasePrice } from "../../utils/pricing";
 import styled from "styled-components";
 
 const Container = styled.div`
@@ -139,10 +137,6 @@ const Wrapper2 = styled.div`
   padding: 10px 0 0 5px;
 `
 const DetailsInput = styled.div`
-  p{
-    cursor: pointer;
-  }
-
   span{
     padding: 4px 12px;
     border: 1px solid red;
@@ -164,6 +158,17 @@ const DetailsInput = styled.div`
     }
   }
 `
+const ToggleInputBtn = styled.button`
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+`
 const StyledButton = styled(Button)`
   width: 150px;
   padding: 18px; 
@@ -175,7 +180,6 @@ export default function  OrderDelivery(){
   const { cartItems } = useCartItem();
   const { data: userDetailsItem } = useUserDetailed();
   const { createOrder, isCreatingOrder } = useCreateOrder()
-  const { deleteMultipleCartItem } = useDeleteMultipleCartItem();
     const fullNameDisplay = user?.user_metadata?.fullName || user?.user_metadata?.full_name;
   const { address_I, phonenumber_I, address_II, phonenumber_II } = userDetailsItem || {}
   const [shippingAddress, setShippingAddress] = useState("")
@@ -185,36 +189,62 @@ export default function  OrderDelivery(){
   const [zipCode, setZipCode] = useState("")
   const [showNewAddress, setShowNewAddress] = useState(false)
   const [showNewPhoneNumber, setShowNewPhoneNumber] = useState(false)
+  const [didInitDefaults, setDidInitDefaults] = useState(false)
+  const [isSubmittingOrder, setIsSubmittingOrder] = useState(false)
   const totalPrice = useSelector((state) => state.cart.totalAmount);
   const checkedItems = useSelector((state) => state.cart.checkedItems);
   const appliedPromo = useSelector((state) => state.cart.appliedPromo);
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const userId = user?.id
   const userEmail = user?.email
+
+  useEffect(() => {
+    if (!userDetailsItem || didInitDefaults) return;
+    if (userDetailsItem.address_I && !showNewAddress && !shippingAddress) {
+      setShippingAddress(userDetailsItem.address_I);
+    }
+    if (userDetailsItem.phonenumber_I && !showNewPhoneNumber && !phoneNumber) {
+      setPhoneNumber(userDetailsItem.phonenumber_I);
+    }
+    setDidInitDefaults(true);
+  }, [userDetailsItem, didInitDefaults, showNewAddress, showNewPhoneNumber, shippingAddress, phoneNumber]);
+
+  function handleToggleNewAddress() {
+    setShowNewAddress((prev) => {
+      const next = !prev;
+      if (next) {
+        setShippingAddress("");
+      } else {
+        setNewAddress("");
+        if (address_I) setShippingAddress(address_I);
+      }
+      return next;
+    });
+  }
+
+  function handleToggleNewPhoneNumber() {
+    setShowNewPhoneNumber((prev) => {
+      const next = !prev;
+      if (next) {
+        setPhoneNumber("");
+      } else {
+        setNewPhoneNumber("");
+        if (phonenumber_I) setPhoneNumber(phonenumber_I);
+      }
+      return next;
+    });
+  }
 
   const checkedCartItems = cartItems?.filter((item) => 
     checkedItems.includes(item.id)
   );
 
-  const currentTime = new Date();
-  const formattedDate = currentTime.toLocaleDateString("en-US", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-  const formattedTime = currentTime.toLocaleTimeString("en-US", {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false, // Change to false for 24-hour format
-  });
-
   const shipTo = newAddress || shippingAddress;
   const contactInfo = newPhoneNumber || phoneNumber;
-  const orderStatus = "pending";
 
   async function handlePlaceOrder(){
+    if (isSubmittingOrder || isCreatingOrder) return;
+    setIsSubmittingOrder(true);
     try {
       if (!checkedCartItems || checkedCartItems.length === 0) {
         return toast.error("Please select items to order in your cart");
@@ -232,14 +262,24 @@ export default function  OrderDelivery(){
         return toast.error("Please use either saved or new phone number, not both");
       }
 
+      const outOfStockItem = checkedCartItems.find(
+        (item) => Number(item.products?.available ?? 0) < Number(item.quantity || 1)
+      );
+      if (outOfStockItem) {
+        return toast.error(
+          `Insufficient stock for "${outOfStockItem.products?.name || "item"}". Only ${outOfStockItem.products?.available ?? 0} remaining.`
+        );
+      }
+
       const subtotal = checkedCartItems.reduce((acc, item) => {
-        const unitPrice = Number(item.size_price) || Number(item.products?.price) || 0;
+        const rawPrice = resolveCartItemBasePrice(item);
+        const unitPrice = getDiscountedPrice(rawPrice, item.products?.discount);
         return acc + unitPrice * (Number(item.quantity) || 1);
       }, 0);
 
       let validatedPromoCode = null;
       let discountAmount = 0;
-      let finalTotalPrice = Number(totalPrice) || subtotal;
+      let finalTotalPrice = Math.max(0, Math.round(subtotal * 100) / 100);
 
       if (appliedPromo?.code) {
         try {
@@ -247,6 +287,10 @@ export default function  OrderDelivery(){
           validatedPromoCode = verifiedPromo.code;
           discountAmount = Math.round(((subtotal * verifiedPromo.discountPercent) / 100) * 100) / 100;
           finalTotalPrice = Math.max(0, Math.round((subtotal - discountAmount) * 100) / 100);
+          if (finalTotalPrice <= 0) {
+            dispatch(clearPromo());
+            return toast.error("Promo code cannot reduce order total to ₦0.");
+          }
         } catch (promoErr) {
           dispatch(clearPromo());
           return toast.error(promoErr.message || "Your applied promo code is no longer valid.");
@@ -260,59 +304,45 @@ export default function  OrderDelivery(){
         shippingAddress: shipTo,
         contactInfo: contactInfo,
         zipCode: zipCode,
-        totalPrice: Number(finalTotalPrice),
-        items: checkedCartItems.map((item) => ({
-          product_id: item.product_id,
-          product_name: item.products?.name || "Product",
-          quantity: item.quantity,
-          price: Number(item.size_price) || Number(item.products?.price) || 0,
-          size: item.size,
-        })),
+        totalPrice: Number(finalTotalPrice || totalPrice),
+        items: checkedCartItems.map((item) => {
+          const rawPrice = resolveCartItemBasePrice(item);
+          return {
+            product_id: item.product_id,
+            product_name: item.products?.name || "Product",
+            quantity: item.quantity,
+            price: getDiscountedPrice(rawPrice, item.products?.discount),
+            size: item.size,
+          };
+        }),
       };
 
       const result = checkoutSchema.safeParse(checkoutData);
       if (!result.success) {
-        const firstError = result.error.errors[0]?.message || "Invalid order information";
+        const firstError = result.error.issues[0]?.message || "Invalid order information";
         return toast.error(firstError);
       }
 
-      const orderId = uuidv4() + formattedDate.replace(/\s+/g, '') + formattedTime.replace(/:/g, '');
-
       const orderDetails = await createOrder({
-        userId,
-        totalPrice: result.data.totalPrice,
-        orderStatus,
+        cartItemIds: checkedCartItems.map((item) => item.id),
+        shippingAddress: result.data.shippingAddress,
         zipCode: result.data.zipCode,
-        shipTo: result.data.shippingAddress,
-        orderId,
-        fullName: result.data.fullName,
-        userEmail: result.data.userEmail,
-        contactInfo: result.data.contactInfo,
+        contact: result.data.contactInfo,
         promoCode: validatedPromoCode,
-        discountAmount,
       });
 
-      if (!orderDetails?.id) {
+      if (!orderDetails?.id || !orderDetails?.order_id) {
         throw new Error("Order creation failed on server");
       }
 
-      await createOrderItems(userId, orderId, checkedCartItems);
-
-      if (validatedPromoCode) {
-        await redeemPromoCode(validatedPromoCode).catch((err) => {
-          console.warn("Could not increment promo usage:", err?.message);
-        });
-      }
-
+      dispatch(clearPromo());
       dispatch(clearCheckedItems());
       toast.success("Order placed! Proceed to checkout.");
       navigate("/order");
-
-      if (checkedCartItems.length > 0) {
-        await deleteMultipleCartItem({ userId, checkedCartItems });
-      }
     } catch (error) {
       toast.error(error.message || "Failed to place order");
+    } finally {
+      setIsSubmittingOrder(false);
     }
   }
 
@@ -331,7 +361,9 @@ export default function  OrderDelivery(){
             <h5>Shipping address</h5>
             <Wrapper2>
               <DetailsInput>
-                <p onClick={()=>setShowNewAddress(!showNewAddress)}><span>+</span> add new address</p>
+                <ToggleInputBtn type="button" onClick={handleToggleNewAddress}>
+                  <span>{showNewAddress ? "−" : "+"}</span> {showNewAddress ? "cancel new address" : "add new address"}
+                </ToggleInputBtn>
                 {showNewAddress && (
                   <textarea
                     id="new shipping address"
@@ -343,10 +375,22 @@ export default function  OrderDelivery(){
                   />
                 )}
               </DetailsInput>
-              { (userDetailsItem?.address_I || userDetailsItem?.address_I) && (
+              { (userDetailsItem?.address_I || userDetailsItem?.address_II) && (
                 <Select>
                   <label htmlFor="address">Choose an address:</label>
-                  <select name="address" onClick={(e)=>setShippingAddress(e.target.value)}>
+                  <select
+                    id="address"
+                    name="address"
+                    value={shippingAddress}
+                    onChange={(e) => {
+                      setShippingAddress(e.target.value);
+                      if (e.target.value) {
+                        setNewAddress("");
+                        setShowNewAddress(false);
+                      }
+                    }}
+                  >
+                    <option value="">-- Select saved address --</option>
                     { address_I && <option value={address_I} >Address 1</option> }
                     { address_II &&<option value={address_II}>Address 2</option> }
                   </select>
@@ -358,7 +402,9 @@ export default function  OrderDelivery(){
             <div>
               <label htmlFor="zipcode">Zipcode:</label>
               <input
-                type="number"
+                type="text"
+                inputMode="numeric"
+                pattern="\d{6}"
                 name="zipcode"
                 id="zipcode"
                 minLength="6"
@@ -374,10 +420,12 @@ export default function  OrderDelivery(){
             <h5>Contact Info</h5>
             <Wrapper2>
               <DetailsInput>
-                <p onClick={()=>setShowNewPhoneNumber(!showNewPhoneNumber)}><span>+</span> add new phone number</p>
+                <ToggleInputBtn type="button" onClick={handleToggleNewPhoneNumber}>
+                  <span>{showNewPhoneNumber ? "−" : "+"}</span> {showNewPhoneNumber ? "cancel new phone number" : "add new phone number"}
+                </ToggleInputBtn>
                 {showNewPhoneNumber && (
                   <input
-                    type="number"
+                    type="tel"
                     id="new phone number"
                     placeholder="phone number"
                     minLength="11"
@@ -387,10 +435,22 @@ export default function  OrderDelivery(){
                   />
                 )}
               </DetailsInput>
-              { userDetailsItem?.phonenumber_I || userDetailsItem?.phonenumber_II && (
+              { (userDetailsItem?.phonenumber_I || userDetailsItem?.phonenumber_II) && (
                 <Select>
-                  <label htmlFor="phone number">Choose a phone number:</label>
-                  <select name="phone number" onClick={(e)=> setPhoneNumber(e.target.value)}>
+                  <label htmlFor="phone-number">Choose a phone number:</label>
+                  <select
+                    id="phone-number"
+                    name="phone number"
+                    value={phoneNumber}
+                    onChange={(e) => {
+                      setPhoneNumber(e.target.value);
+                      if (e.target.value) {
+                        setNewPhoneNumber("");
+                        setShowNewPhoneNumber(false);
+                      }
+                    }}
+                  >
+                    <option value="">-- Select saved phone --</option>
                     { phonenumber_I && <option value={phonenumber_I}>Phone number 1</option>}
                     { phonenumber_II && <option value={phonenumber_II}>Phone number 2</option>}
                   </select>
@@ -399,7 +459,7 @@ export default function  OrderDelivery(){
             </Wrapper2>
           </ContactInfo>
         </DeliveryDetails>
-        <StyledButton size="large" variation="danger" onClick={handlePlaceOrder} disabled={isCreatingOrder}>{ isCreatingOrder ? <MiniLoader /> : "PLACE ORDER" }</StyledButton>
+        <StyledButton size="large" variation="danger" onClick={handlePlaceOrder} disabled={isCreatingOrder || isSubmittingOrder}>{ (isCreatingOrder || isSubmittingOrder) ? <MiniLoader /> : "PLACE ORDER" }</StyledButton>
       </Wrapper>
     </Container>
   )

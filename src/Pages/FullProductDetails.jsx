@@ -13,6 +13,7 @@ import { useProductReviews } from '../Hooks/useReviews';
 import { FaStar } from 'react-icons/fa';
 import CartModal from "./CartModal"
 import Loader from '../ui/Loader';
+import { normalizeProductSizes } from '../utils/pricing';
 
 const MainContainer = styled.div`
   width: 100%;
@@ -95,7 +96,7 @@ const LeftImage = styled.img`
   object-fit: cover;
   border-radius: 8px;
   cursor: pointer;
-  border: 2px solid ${({ isActive }) => (isActive ? "var(--color-brown, #7c2d12)" : "var(--border-color, #e5e7eb)")};
+  border: 2px solid ${({ $isActive }) => ($isActive ? "var(--color-brown, #7c2d12)" : "var(--border-color, #e5e7eb)")};
   background-color: var(--bg-surface-soft, #f9fafb);
   transition: all 0.2s ease;
   box-sizing: border-box;
@@ -331,33 +332,10 @@ export default function FullProductDetails() {
   const [isModalVisible, setModalVisible] = useState(false);
   const [activeImage, setActiveImage] = useState(null);
 
-  const normalizedSizes = useMemo(() => {
-    const raw = selectedProduct?.size;
-    const basePrice = Number(selectedProduct?.price) || 5000;
-    let list = raw;
-    if (typeof list === "string") {
-      try {
-        list = JSON.parse(list);
-      } catch {
-        list = [list];
-      }
-    }
-    if (!Array.isArray(list)) list = list ? [list] : [];
-
-    return list.map((item) => {
-      if (typeof item === "object" && item !== null && item.size) {
-        return {
-          size: String(item.size),
-          price: Number(item.price) || basePrice,
-        };
-      }
-      const label = String(item).includes("ml") || String(item).includes("g") ? String(item) : `${item}ml`;
-      return {
-        size: label,
-        price: basePrice,
-      };
-    });
-  }, [selectedProduct?.size, selectedProduct?.price]);
+  const normalizedSizes = useMemo(
+    () => normalizeProductSizes(selectedProduct?.size, selectedProduct?.price),
+    [selectedProduct?.size, selectedProduct?.price]
+  );
 
   const [selectedVariant, setSelectedVariant] = useState(null);
 
@@ -406,6 +384,9 @@ export default function FullProductDetails() {
   } = selectedProduct;
 
   const activePrice = selectedVariant?.price || price;
+  const relatedProducts = (products || []).filter(
+    (item) => item.category === `${category}` && Number(item.id) !== Number(product_id)
+  );
 
   return (
     <>
@@ -419,7 +400,7 @@ export default function FullProductDetails() {
                     key={image || i}
                     src={image}
                     alt={`${name} thumbnail ${i + 1}`}
-                    isActive={activeImage === image}
+                    $isActive={activeImage === image}
                     onClick={() => setActiveImage(image)}
                     onError={(e) => {
                       e.target.src = "/Images/darklogo.png";
@@ -459,17 +440,23 @@ export default function FullProductDetails() {
                       <FaStar
                         key={star}
                         style={{
-                          opacity: star <= Math.round(Number(averageRating)) ? 1 : 0.35,
+                          opacity: totalReviews > 0 && star <= Math.round(Number(averageRating || 0)) ? 1 : 0.35,
                         }}
                       />
                     ))}
                   </span>
-                  <span className="score">{averageRating}</span>
-                  <span className="count">
-                    ({totalReviews} {totalReviews === 1 ? "review" : "reviews"})
-                  </span>
+                  {totalReviews > 0 ? (
+                    <>
+                      <span className="score">{averageRating}</span>
+                      <span className="count">
+                        ({totalReviews} {totalReviews === 1 ? "review" : "reviews"})
+                      </span>
+                    </>
+                  ) : (
+                    <span className="count">No reviews yet</span>
+                  )}
                 </RatingBadge>
-                <p>Hurry Up: {available} remaining</p>
+                <p>{Number(available) <= 0 ? "Out of stock" : `Hurry Up: ${available} remaining`}</p>
               </NameAvailability>
 
               {normalizedSizes.length > 0 && (
@@ -492,7 +479,9 @@ export default function FullProductDetails() {
               )}
 
               <Price price={activePrice} discount={discount}/>
-              <Button size="large" variation="cart" onClick={toggleModal}>ADD TO CART</Button>
+              <Button size="large" variation="cart" onClick={toggleModal} disabled={Number(available) <= 0}>
+                {Number(available) <= 0 ? "OUT OF STOCK" : "ADD TO CART"}
+              </Button>
             </ProductDetails>
             <Discipline />
           </RightColumn>
@@ -504,14 +493,13 @@ export default function FullProductDetails() {
       <MenuSection>
         <MenuHeading>Related <span>products_</span></MenuHeading>
         <MenuContainer onClick={handleScrollToTop}>
-          {products && products.length > 0 ?
-            products
-              .filter((item) => item.category === `${category}`)
-              .map((item, index) => (
-                <CollectionsMenuItem key={index} item={item} />
-              ))
-            : <p>No related products available</p>
-          }
+          {relatedProducts.length > 0 ? (
+            relatedProducts.map((item) => (
+              <CollectionsMenuItem key={item.id} item={item} />
+            ))
+          ) : (
+            <p>No related products available</p>
+          )}
         </MenuContainer>
       </MenuSection>
 

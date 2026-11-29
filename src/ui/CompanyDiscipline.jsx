@@ -5,8 +5,7 @@ const Disc = styled.div`
   font-size: 1.2rem;
   color: var(--color-grey-50);
   padding-top: 5rem;
-  text-transform: capitalize;
-  line-height: 1.2;
+  line-height: 1.4;
   border-top: .13rem solid grey;
   color: #7f3700;
 
@@ -20,7 +19,7 @@ export default function Discipline(){
     <Disc>  
       <p>100% Original product.</p>
       <p>Easy return and exchange policy within 7 days.</p>
-      <p>Tees & c apply</p>
+      <p>T's &amp; C's Apply.</p>
     </Disc>
   )
 }
